@@ -330,6 +330,10 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
+        if !exited {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
         assert!(exited, "djay launched during the write was asked to quit");
         assert!(holder.held());
         assert_eq!(notice.lock().unwrap().as_deref(), Some(HOLD_NOTICE));

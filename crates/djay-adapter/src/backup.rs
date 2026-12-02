@@ -105,7 +105,10 @@ pub fn create_backup(live: &Path, cfg: &BackupConfig) -> Result<BackupManifest, 
         if check != "ok" {
             return Err(BackupError::Verification(check));
         }
-        std::fs::File::open(&partial)?.sync_all()?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&partial)?
+            .sync_all()?; // Windows needs write access to flush
         let sha = sha256_file(&partial)?;
         let size = std::fs::metadata(&partial)?.len();
         std::fs::rename(&partial, &final_path)?;
