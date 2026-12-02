@@ -14,8 +14,6 @@ final class AgentClient: @unchecked Sendable {
 
     let socketPath: String
     private let queue = DispatchQueue(label: "com.djaysync.agent-client", qos: .userInitiated, attributes: .concurrent)
-    private var nextId = 1
-    private let lock = NSLock()
 
     init(socketPath: String = AgentClient.defaultSocketPath) {
         self.socketPath = socketPath
@@ -48,10 +46,7 @@ final class AgentClient: @unchecked Sendable {
     }
 
     func callData(_ method: String, _ params: [String: Any], timeout: Int) async throws -> Data {
-        lock.lock()
-        let id = nextId
-        nextId += 1
-        lock.unlock()
+        let id = Int.random(in: 1...Int(Int32.max))
         let request: [String: Any] = ["id": id, "method": method, "params": params]
         let line = try JSONSerialization.data(withJSONObject: request) + Data([0x0A])
         return try await withCheckedThrowingContinuation { cont in

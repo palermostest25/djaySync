@@ -1,3 +1,6 @@
+//! Unix only: the write pipeline needs a free-space probe and `flock`, and
+//! there is no Windows writer (see apps/windows/README.md).
+#![cfg(unix)]
 //! Write-pipeline safety tests against **synthetic** libraries. These prove
 //! the pipeline's gates and rollback behaviour, not djay compatibility.
 

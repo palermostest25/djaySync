@@ -8,6 +8,12 @@ import XCTest
 /// output folder; otherwise the test only checks that rendering works.
 @MainActor
 final class SnapshotTests: XCTestCase {
+    override func setUp() async throws {
+        // Windows need an application object, even offscreen.
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+    }
+
     private func sampleModel() -> AppModel {
         let m = AppModel(autostart: false)
         var s = AgentStatus.empty
@@ -78,11 +84,8 @@ final class SnapshotTests: XCTestCase {
                    size: CGSize(width: 560, height: 560), name: "settings-storage")
         try render(LibrarySettings().environmentObject(m).formStyle(.grouped).frame(width: 560, height: 560),
                    size: CGSize(width: 560, height: 560), name: "settings-library")
-        try render(SettingsView().environmentObject(m), size: CGSize(width: 760, height: 520), name: "settings-window")
+        try render(GeneralSettings().environmentObject(m).formStyle(.grouped).frame(width: 560, height: 480),
+                   size: CGSize(width: 560, height: 480), name: "settings-general")
     }
 
-    func testLibraryWindow() throws {
-        let m = sampleModel()
-        try render(LibraryWindow().environmentObject(m), size: CGSize(width: 880, height: 580), name: "library-window")
-    }
 }

@@ -9,7 +9,7 @@
 | Linux x86_64 container (Rust 1.97 → pinned 1.99.1) | All Rust tests, clippy, benchmarks, Docker build (amd64), compose deployment, web UI in headless Chromium (light/dark) |
 | GitHub Actions `ubuntu-24.04` | Docker build + smoke test, multi-arch (amd64 + arm64) push to GHCR with SBOM and provenance |
 | GitHub Actions `macos-15` (Apple silicon runner) | Rust tests (adapter, platform, sync engine, two-device e2e), `swift test`, `scripts/build-macos.sh` → universal ad-hoc-signed DMG |
-| GitHub Actions `windows-latest` | Core crate tests |
+| GitHub Actions `windows-latest` | Core crate tests (write-pipeline tests are Unix-only: no Windows writer) |
 
 Not used: any real djay installation, any real music library, a physical Mac (UI not interacted with by a person; VoiceOver/keyboard/sleep-wake not exercised), Intel Mac runtime, a real NAS or Cloudflare Tunnel.
 

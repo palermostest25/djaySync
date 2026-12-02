@@ -436,7 +436,7 @@ fn unrelated_digest(
         let q = format!("SELECT * FROM \"{}\"", t.replace('"', "\"\""));
         let mut s = conn.prepare(&q)?;
         let cols = s.column_count();
-        let names: Vec<String> = s.column_names().iter().map(|s| s.to_string()).collect();
+        let names: Vec<String> = s.column_names().map(|s| s.to_string()).collect();
         let mut row_hashes = Vec::new();
         let mut rows = s.query([])?;
         while let Some(r) = rows.next()? {
