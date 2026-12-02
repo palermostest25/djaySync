@@ -89,6 +89,8 @@ pub struct PlaylistReport {
     pub can_download: bool,
     pub can_upload: bool,
     pub media_policy: MediaPolicy,
+    /// The user agreed to upload their own files for this playlist.
+    pub upload_consent: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -865,6 +867,7 @@ impl Engine {
                 can_download: sum.map(|s| s.can_download).unwrap_or(false),
                 can_upload: sum.map(|s| s.can_upload).unwrap_or(false),
                 media_policy: link.media_policy,
+                upload_consent: link.upload_consent,
             });
         }
         report

@@ -92,6 +92,7 @@ struct PlaylistReport: Decodable, Equatable, Identifiable {
     var canDownload: Bool
     var canUpload: Bool
     var mediaPolicy: String
+    var uploadConsent: Bool
     var id: String { playlistId }
 }
 

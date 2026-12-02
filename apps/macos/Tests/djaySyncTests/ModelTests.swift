@@ -11,7 +11,7 @@ final class ModelTests: XCTestCase {
          "report":{"online":true,"signed_in":true,"errors":[],"playlists":[{"playlist_id":"p1","name":"Set","role":"editor","revision":4,
            "native_uuid":null,"pending_ops":0,"entry_count":3,"status":{"state":"missing_files","count":1},
            "missing":[{"track_id":"t","title":"A","artist":"B","asset_available":true,"suggestions":[]}],
-           "media_sharing":true,"can_download":true,"can_upload":false,"media_policy":"manual"}]},
+           "media_sharing":true,"can_download":true,"can_upload":false,"media_policy":"manual","upload_consent":false}]},
          "transfers":[{"id":"d","playlist_id":"p1","direction":"download","state":"active","title":"B – A","bytes_total":100,"bytes_done":50,"error":null}]}
         """
         let dec = JSONDecoder()

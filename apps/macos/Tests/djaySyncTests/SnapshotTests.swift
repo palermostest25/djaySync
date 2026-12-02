@@ -24,7 +24,7 @@ final class SnapshotTests: XCTestCase {
         func pl(_ id: String, _ name: String, _ state: String, _ count: Int?, _ entries: Int) -> PlaylistReport {
             PlaylistReport(playlistId: id, name: name, role: "owner", revision: 12, nativeUuid: "X", pendingOps: 0, entryCount: entries,
                            status: PlaylistStatus(state: state, count: count), missing: [], mediaSharing: true, canDownload: true, canUpload: true,
-                           mediaPolicy: "manual")
+                           mediaPolicy: "manual", uploadConsent: true)
         }
         s.report = CycleReport(online: true, signedIn: true, playlists: [
             pl("1", "Friday Warm-up", "up_to_date", nil, 42),

@@ -426,7 +426,7 @@ struct TransferSettings: View {
                         }
                         .disabled(!p.canDownload)
                         if p.canUpload {
-                            Toggle("Share my audio files for this playlist", isOn: Binding(get: { false }, set: { v in
+                            Toggle("Share my audio files for this playlist", isOn: Binding(get: { p.uploadConsent }, set: { v in
                                 model.run { try await model.agent.send("set_media_policy", ["playlist_id": p.playlistId, "upload_consent": v]) }
                             }))
                         }
