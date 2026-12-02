@@ -1,6 +1,18 @@
 [package]
 name = "djaysync-cli"
+description = "djaySync diagnostics: discovery, redacted compatibility report, fixtures"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[[bin]]
+name = "djaysync"
+path = "src/main.rs"
+
+[dependencies]
+djaysync-djay-adapter = { workspace = true, features = ["synthetic"] }
+djaysync-platform.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true

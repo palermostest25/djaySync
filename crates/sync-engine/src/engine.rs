@@ -419,7 +419,7 @@ impl Engine {
 
     // ------------------------------------------------------------ server
 
-    async fn push(&self, link: &Link) -> Result<(), EngineError> {
+    async fn push(&mut self, link: &Link) -> Result<(), EngineError> {
         let pending = self.state.pending(link.playlist_id)?;
         for batch in pending.chunks(limits::MAX_OPS_PER_BATCH) {
             let resp = self
@@ -445,7 +445,7 @@ impl Engine {
         Ok(())
     }
 
-    async fn pull(&self, link: &mut Link) -> Result<(), EngineError> {
+    async fn pull(&mut self, link: &mut Link) -> Result<(), EngineError> {
         let me = self.client.account();
         if link.canonical.is_none() || link.cursor == 0 {
             let s = self.client.snapshot(link.playlist_id).await?;

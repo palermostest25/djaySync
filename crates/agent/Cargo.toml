@@ -1,6 +1,35 @@
 [package]
 name = "djaysync-agent"
+description = "djaySync per-user background agent (local IPC for the macOS app)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[[bin]]
+name = "djaysync-agent"
+path = "src/main.rs"
+
+[dependencies]
+djaysync-core.workspace = true
+djaysync-protocol.workspace = true
+djaysync-djay-adapter.workspace = true
+djaysync-sync-engine.workspace = true
+djaysync-media.workspace = true
+djaysync-platform.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rusqlite.workspace = true
+uuid.workspace = true
+clap.workspace = true
+notify = "8.2.0"
+
+[dev-dependencies]
+tempfile.workspace = true
+djaysync-djay-adapter = { workspace = true, features = ["synthetic"] }
