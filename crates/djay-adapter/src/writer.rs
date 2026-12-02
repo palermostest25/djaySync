@@ -1034,8 +1034,10 @@ fn unpack(data: &[u8]) -> Option<Vec<i64>> {
         return None;
     }
     Some(
-        data.chunks_exact(8)
-            .map(|c| i64::from_le_bytes(c.try_into().unwrap()))
+        data.as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| i64::from_le_bytes(*c))
             .collect(),
     )
 }

@@ -294,7 +294,19 @@ pub fn path_to_file_uri(path: &std::path::Path) -> Option<String> {
         .add(b'|')
         .add(b'}');
     let s = path.to_str()?;
-    if !path.is_absolute() {
+    // Windows drive paths (`C:\x` or `C:/x`) become `file:///C:/x`.
+    let b = s.as_bytes();
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+    {
+        let fwd = s.replace('\\', "/");
+        return Some(format!(
+            "file:///{}",
+            utf8_percent_encode(&fwd, SET)
+                .to_string()
+                .replacen("%3A", ":", 1)
+        ));
+    }
+    if !s.starts_with('/') {
         return None;
     }
     Some(format!("file://{}", utf8_percent_encode(s, SET)))
@@ -318,5 +330,12 @@ mod tests {
         let p = std::path::Path::new("/Users/x/Music/Ünï #1.mp3");
         let u = path_to_file_uri(p).unwrap();
         assert_eq!(file_uri_to_path(&u).unwrap(), p);
+        let w = path_to_file_uri(std::path::Path::new("D:\\Music\\A B.mp3")).unwrap();
+        assert_eq!(w, "file:///D:/Music/A%20B.mp3");
+        assert_eq!(
+            file_uri_to_path(&w).unwrap(),
+            PathBuf::from("D:/Music/A B.mp3")
+        );
+        assert!(path_to_file_uri(std::path::Path::new("relative/x.mp3")).is_none());
     }
 }
