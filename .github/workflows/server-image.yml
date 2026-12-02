@@ -7,7 +7,7 @@ on:
     paths:
       - "crates/**"
       - "server/**"
-      - "deploy/Dockerfile"
+      - "deploy/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/server-image.yml"
@@ -50,13 +50,12 @@ jobs:
 
       - name: Smoke test
         run: |
-          mkdir -p /tmp/ds/{db,media,transit,backups} && sudo chown -R 65532:65532 /tmp/ds
-          docker run -d --name ds --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-            -e DJAYSYNC_PUBLIC_URL=http://localhost:8080 -p 8080:8080 \
-            -v /tmp/ds/db:/data/db -v /tmp/ds/media:/data/media -v /tmp/ds/transit:/data/transit -v /tmp/ds/backups:/data/backups \
-            djaysync-server:ci
-          for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' ds)" = healthy ] && break; sleep 2; done
-          docker inspect -f '{{.State.Health.Status}}' ds | grep -q healthy
+          # Same shape as deploy/compose.yaml: one storage folder owned by 568.
+          mkdir -p /tmp/ds && sudo chown 568:568 /tmp/ds
+          docker run -d --name ds --user 568:568 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -e DJAYSYNC_PUBLIC_URL=http://localhost:8080 -e DJAYSYNC_MEDIA_MODE=enabled -p 8080:8080 \
+            -v /tmp/ds:/data djaysync-server:ci
+          for i in $(seq 1 30); do curl -fsS localhost:8080/readyz && break; sleep 2; done
           curl -fsS localhost:8080/readyz
           curl -fsS -o /dev/null localhost:8080/admin/
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'cf-connecting-ip: 1.2.3.4' localhost:8080/admin/)" = 404

@@ -148,7 +148,7 @@ async function setupPage() {
       route();
     } catch (e) { err.textContent = e.message; }
   } },
-    h("label", {}, "Setup token", h("input", { name: "token", required: true, autocomplete: "off", spellcheck: "false" })),
+    h("label", {}, "Setup code", h("input", { name: "token", required: true, autocomplete: "off", spellcheck: "false" })),
     h("label", {}, "Admin username", h("input", { name: "username", required: true, autocomplete: "username", minlength: 3 })),
     h("label", {}, "Password", h("input", { name: "password", type: "password", required: true, minlength: 10, autocomplete: "new-password" })),
     h("label", {}, "Confirm password", h("input", { name: "confirm", type: "password", required: true, minlength: 10, autocomplete: "new-password" })),
@@ -157,7 +157,7 @@ async function setupPage() {
   app.className = "";
   app.replaceChildren(h("div", { class: "center" }, h("div", { class: "panel" },
     h("h1", {}, "Set up djaySync Server"),
-    h("p", { class: "sub" }, "Create the first administrator. For safety this needs a one-time token from the NAS itself. Run:"),
+    h("p", { class: "sub" }, "Create the first administrator. For safety this needs the one-time setup code the server printed in its log when it started (TrueNAS: Apps → djaysync → Logs). Or create a new code from the NAS shell:"),
     h("pre", { class: "cmd mono" }, "docker exec djaysync djaysync-server admin bootstrap-token"),
     form)));
 }

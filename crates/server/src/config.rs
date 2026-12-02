@@ -189,9 +189,10 @@ impl Config {
 
     pub fn validate(&self) -> anyhow::Result<()> {
         let url = self.public_url.trim_end_matches('/');
-        let local = url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1");
-        if !url.starts_with("https://") && !local {
-            anyhow::bail!("public_url must be an https:// URL (plain http is only allowed for localhost testing)");
+        if !url.starts_with("https://") && !djaysync_protocol::is_lan_http(url) {
+            anyhow::bail!(
+                "public_url must be https:// (plain http is only allowed for local-network addresses such as http://truenas:8080 or http://192.168.1.10:8080)"
+            );
         }
         if self.chunk_bytes < 256 * 1024 || self.chunk_bytes > 64 * 1024 * 1024 {
             anyhow::bail!("chunk_bytes must be between 256 KiB and 64 MiB");
@@ -233,6 +234,8 @@ mod tests {
         assert_eq!(c.media_mode, MediaMode::Enabled);
         c.public_url = "http://djaysync.example.com".into();
         assert!(c.validate().is_err(), "remote plain http rejected");
+        c.public_url = "http://truenas:8080".into();
+        assert!(c.validate().is_ok(), "LAN http allowed");
         assert!(c
             .apply_env(|k| (k == "DJAYSYNC_REGISTRATION").then(|| "open".to_string()))
             .is_err());

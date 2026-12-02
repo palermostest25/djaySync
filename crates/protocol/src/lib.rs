@@ -490,3 +490,80 @@ mod tests {
         );
     }
 }
+
+/// Plain `http://` is only acceptable for addresses on the local network:
+/// loopback, private IPv4 ranges, IPv6 loopback/ULA/link-local, `.local`,
+/// `.lan`, `.home.arpa` and single-label host names (e.g. `http://truenas:8080`).
+/// Anything reachable over the internet must use HTTPS.
+pub fn is_lan_http(url: &str) -> bool {
+    let Some(rest) = url.trim().strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = if let Some(v6) = authority.strip_prefix('[') {
+        let h = v6.split(']').next().unwrap_or("");
+        let h = h.to_ascii_lowercase();
+        return h == "::1" || h.starts_with("fc") || h.starts_with("fd") || h.starts_with("fe80");
+    } else {
+        authority
+            .rsplit_once(':')
+            .map(|(h, p)| {
+                if p.chars().all(|c| c.is_ascii_digit()) {
+                    h
+                } else {
+                    authority
+                }
+            })
+            .unwrap_or(authority)
+    };
+    let host = host.to_ascii_lowercase();
+    if host.is_empty() {
+        return false;
+    }
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
+        return ip.is_loopback() || ip.is_private() || ip.is_link_local();
+    }
+    if !host
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    {
+        return false;
+    }
+    host == "localhost"
+        || !host.contains('.')
+        || host.ends_with(".local")
+        || host.ends_with(".lan")
+        || host.ends_with(".home.arpa")
+        || host.ends_with(".internal")
+}
+
+#[cfg(test)]
+mod lan_tests {
+    use super::is_lan_http;
+    #[test]
+    fn lan_http_rules() {
+        for ok in [
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://192.168.1.20:8080",
+            "http://10.0.0.5",
+            "http://172.20.1.1:8080/",
+            "http://truenas:8080",
+            "http://nas.local:8080",
+            "http://[fd00::1]:8080",
+            "http://nas.home.arpa",
+        ] {
+            assert!(is_lan_http(ok), "{ok}");
+        }
+        for bad in [
+            "http://example.com",
+            "http://8.8.8.8",
+            "https://nas.local",
+            "http://172.32.0.1",
+            "http://djaysync.example.com:8080",
+            "ftp://nas",
+        ] {
+            assert!(!is_lan_http(bad), "{bad}");
+        }
+    }
+}

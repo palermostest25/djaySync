@@ -108,9 +108,34 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Serve => {
             init_tracing(&cfg);
             for d in [&cfg.media_dir, &cfg.transit_dir, &cfg.backup_dir] {
-                std::fs::create_dir_all(d)?;
+                std::fs::create_dir_all(d).map_err(|e| {
+                    anyhow::anyhow!("cannot create {}: {e}. Check that the storage folder is owned by the container's user.", d.display())
+                })?;
             }
             let db = store::Db::open(&cfg.db_path)?;
+            // First run: print a one-time setup code to the log so the operator
+            // can create the first admin from the web page without a shell.
+            let admins: i64 = db.with(|c| {
+                Ok(c.query_row(
+                    "SELECT COUNT(*) FROM accounts WHERE is_admin = 1",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })?;
+            if admins == 0 {
+                let token = auth::random_token("dsb_");
+                db.with(|c| {
+                    c.execute(
+                        "INSERT INTO bootstrap_tokens (token_hash, expires_at) VALUES (?1, ?2)",
+                        params![auth::token_hash(&token), store::now() + 24 * 3600],
+                    )?;
+                    Ok(())
+                })?;
+                tracing::warn!(
+                    "FIRST-TIME SETUP: open {}/admin/ (or http://<this-server>:8080) and enter this setup code: {token}  (valid 24 hours, single use)",
+                    cfg.public_url()
+                );
+            }
             let listener = tokio::net::TcpListener::bind(&cfg.listen).await?;
             tracing::info!(listen = %cfg.listen, public_url = %cfg.public_url(), media = ?cfg.media_mode, "djaySync server starting");
             let state = AppState::new(cfg, db);

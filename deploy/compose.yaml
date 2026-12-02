@@ -1,0 +1,62 @@
+# djaySync server — TrueNAS SCALE: Apps → Discover Apps → ⋮ → Install via YAML,
+# paste this file, change the three lines marked ← CHANGE, and save.
+# Any Docker host: save as compose.yaml and run `docker compose up -d`.
+#
+# After it starts, open http://<your-nas>:8080 and follow the setup page.
+# It asks for a one-time setup code: the server prints it in its log on first
+# start (TrueNAS: Apps → djaysync → Logs). You can also make a new one from
+# the app's Shell with:  djaysync-server admin bootstrap-token
+
+services:
+  djaysync:
+    image: ghcr.io/palermostest25/djaysync-server:latest
+    container_name: djaysync
+    restart: unless-stopped
+
+    # User/group that owns the storage folder below.
+    # TrueNAS SCALE: 568:568 is the built-in "apps" user.
+    user: "568:568"
+
+    environment:
+      # The address your djaySync apps connect to.  ← CHANGE
+      #  - on your network only:      http://<nas-name-or-ip>:8080
+      #  - through a Cloudflare Tunnel: https://djaysync.example.com
+      DJAYSYNC_PUBLIC_URL: "http://truenas:8080"
+      # Everything else can be changed later on the web page (Settings).
+      DJAYSYNC_MEDIA_MODE: "enabled"        # allow sharing audio files
+      DJAYSYNC_REGISTRATION: "invite-only"  # accounts only via invitations
+      DJAYSYNC_ADMIN_UI: "lan-only"         # admin page not reachable through the tunnel
+
+    volumes:
+      # Where djaySync keeps its database, shared audio, uploads and backups.  ← CHANGE
+      # Use a dataset on the NAS's own disks (not a network share).
+      - /mnt/tank/apps/djaysync:/data
+      # Optional: keep shared audio somewhere else, e.g. your music dataset.
+      # - /mnt/tank/music/djaysync:/data/media
+
+    ports:
+      # Web page and app connections on your network.  ← CHANGE the left
+      # number if 8080 is taken. Never forward this port on your router.
+      - "8080:8080"
+
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # Optional: reach the server from outside your home through a Cloudflare
+  # Tunnel. Create a tunnel in Cloudflare Zero Trust, point its public
+  # hostname at http://djaysync:8080, paste the token below, remove the "#"s,
+  # and set DJAYSYNC_PUBLIC_URL above to that https:// hostname.
+  #
+  # tunnel:
+  #   image: cloudflare/cloudflared:2026.11.2
+  #   container_name: djaysync-tunnel
+  #   restart: unless-stopped
+  #   command: [tunnel, --no-autoupdate, run]
+  #   environment:
+  #     TUNNEL_TOKEN: "paste-your-tunnel-token-here"
+  #   read_only: true
+  #   cap_drop: [ALL]
+  #   security_opt: [no-new-privileges:true]
+  #   depends_on: [djaysync]

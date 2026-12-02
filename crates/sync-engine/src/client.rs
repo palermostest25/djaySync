@@ -52,10 +52,7 @@ impl ClientError {
 
 pub fn validate_server_url(url: &str) -> Result<String, ClientError> {
     let u = url.trim().trim_end_matches('/');
-    let local = u.starts_with("http://localhost")
-        || u.starts_with("http://127.0.0.1")
-        || u.starts_with("http://[::1]");
-    if !(u.starts_with("https://") || local) {
+    if !(u.starts_with("https://") || djaysync_protocol::is_lan_http(u)) {
         return Err(ClientError::Insecure);
     }
     if u.contains(['?', '#', ' ']) || u.len() > 256 {
@@ -578,6 +575,7 @@ mod tests {
     #[test]
     fn urls_and_backoff() {
         assert!(validate_server_url("http://example.com").is_err());
+        assert!(validate_server_url("http://192.168.1.20:8080").is_ok());
         assert!(validate_server_url("https://djaysync.example.com/").is_ok());
         assert!(validate_server_url("http://localhost:8080").is_ok());
         for a in 0..20 {

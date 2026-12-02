@@ -49,6 +49,5 @@ ENV DJAYSYNC_LISTEN=0.0.0.0:8080 \
     DJAYSYNC_BACKUP_DIR=/data/backups
 USER 65532:65532
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/usr/local/bin/djaysync-server", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/djaysync-server"]
 CMD ["serve"]
