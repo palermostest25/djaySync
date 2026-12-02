@@ -1,0 +1,424 @@
+openapi: 3.1.0
+info:
+  title: djaySync server API
+  version: "1"
+  description: |
+    Versioned JSON API. Clients send `x-djaysync-protocol: 1`; other major versions are refused
+    with `unsupported_protocol`. Every playlist, invitation, media and event request checks
+    membership of the exact object IDs involved; non-members get 404. All responses carry
+    `Cache-Control: private, no-store`. Errors use the `ErrorBody` schema; 429/503 include
+    `Retry-After`. See docs/PROTOCOL.md for semantics.
+servers:
+  - url: https://djaysync.example.com
+security:
+  - bearer: []
+paths:
+  /healthz:
+    get:
+      summary: "Liveness"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /readyz:
+    get:
+      summary: "Readiness (database and storage writable)"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/info:
+    get:
+      summary: "Server version, protocol, media and registration mode"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ServerInfo'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/auth/bootstrap:
+    post:
+      summary: "Create the first administrator with a one-time token issued on the NAS"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/BootstrapRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/auth/login:
+    post:
+      summary: "Sign in; registers a device"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/LoginRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/auth/refresh:
+    post:
+      summary: "Rotate tokens; reuse of an old refresh token revokes the device"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/RefreshRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/auth/logout:
+    post:
+      summary: "Revoke this device's tokens"
+      responses:
+        '204': {description: Done}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/auth/register:
+    post:
+      summary: "Create an account by redeeming a playlist invitation (invite-only)"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/RegisterRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/devices:
+    get:
+      summary: "List your signed-in devices"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DeviceList'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/devices/{device_id}:
+    delete:
+      summary: "Revoke one of your devices"
+      parameters:
+        - {name: device_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Done}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists:
+    get:
+      summary: "Shared playlists you are a member of"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PlaylistSummaryList'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    post:
+      summary: "Share a playlist (idempotent by playlist_id)"
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CreatePlaylistRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PlaylistSummary'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}:
+    patch:
+      summary: "Owner: change sharing settings (audio sharing)"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/UpdatePlaylistRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PlaylistSummary'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    delete:
+      summary: "Owner: delete the shared playlist for everyone"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Done}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/snapshot:
+    get:
+      summary: "Canonical state at the latest revision"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Snapshot'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/events:
+    get:
+      summary: "Accepted operations after a revision (cursor catch-up)"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+        - {name: after, in: query, schema: {type: integer, minimum: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/EventsPage'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/ops:
+    post:
+      summary: "Submit operations; sequenced transactionally, deduplicated by op_id"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/SubmitOpsRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SubmitOpsResponse'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/invites:
+    post:
+      summary: "Owner: create a single-use, expiring invitation"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CreateInviteRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InviteCreated'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    get:
+      summary: "Owner: list invitations"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InviteInfoList'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/invites/{invite_id}:
+    delete:
+      summary: "Owner: revoke an invitation"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+        - {name: invite_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Done}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/invites/preview:
+    post:
+      summary: "Preview an invitation without redeeming it (no credentials sent)"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/InviteCodeRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InvitePreview'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/invites/accept:
+    post:
+      summary: "Redeem an invitation with an existing account"
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/InviteCodeRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PlaylistSummary'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/members:
+    get:
+      summary: "Members and roles"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MemberList'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/members/{account_id}:
+    patch:
+      summary: "Owner: change a member's role or media permissions"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+        - {name: account_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/UpdateMemberRequest'}}
+      responses:
+        '204': {description: Done}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    delete:
+      summary: "Owner: remove a member; anyone: leave"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+        - {name: account_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Done}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/assets/uploads:
+    post:
+      summary: "Start or resume an upload of a track's original file"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CreateUploadRequest'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/UploadStatus'}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/playlists/{playlist_id}/assets/{asset_id}:
+    get:
+      summary: "Download an asset (single Range supported; Cache-Control: private, no-store)"
+      parameters:
+        - {name: playlist_id, in: path, required: true, schema: {type: string}}
+        - {name: asset_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: File bytes, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        '206': {description: Partial content}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/events/ws:
+    get:
+      summary: "WebSocket revision notifications (hints only; always catch up over HTTPS)"
+      responses:
+        '101': {description: Switching protocols; server sends WsServerMessage JSON frames}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/setup-state:
+    get:
+      summary: "Whether the server still needs its first administrator"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/overview:
+    get:
+      summary: "Administrator: overview"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/settings:
+    get:
+      summary: "Administrator: settings"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    put:
+      summary: "Administrator: settings"
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    delete:
+      summary: "Administrator: settings"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/users:
+    get:
+      summary: "Administrator: users"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    post:
+      summary: "Administrator: users"
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/users/{account_id}:
+    patch:
+      summary: "Administrator: users {account_id}"
+      parameters:
+        - {name: account_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/users/{account_id}/revoke-sessions:
+    post:
+      summary: "Administrator: users {account_id} revoke sessions"
+      parameters:
+        - {name: account_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/playlists:
+    get:
+      summary: "Administrator: playlists"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/uploads:
+    get:
+      summary: "Administrator: uploads"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/backups:
+    get:
+      summary: "Administrator: backups"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+    post:
+      summary: "Administrator: backups"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  /v1/admin/maintenance/gc:
+    post:
+      summary: "Administrator: maintenance gc"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, description: "Access token (dsa_…) from login/refresh"}
+  schemas:
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, enum: [bad_request, unauthorized, forbidden, not_found, conflict, payload_too_large, rate_limited, unsupported_protocol, quota_exceeded, media_disabled, expired, internal, unavailable]}
+        message: {type: string}
+        retry_after_secs: {type: integer}
+    Health: {type: object, properties: {status: {type: string}}}
+    ServerInfo:
+      type: object
+      properties: {protocol_version: {type: integer}, server_version: {type: string}, public_url: {type: string}, media_enabled: {type: boolean}, max_chunk_bytes: {type: integer}, max_asset_bytes: {type: integer}, registration: {type: string, enum: [invite-only, disabled]}}
+    BootstrapRequest: {type: object, required: [bootstrap_token, username, password, device_name], properties: {bootstrap_token: {type: string}, username: {type: string}, password: {type: string, minLength: 10}, device_name: {type: string}}}
+    LoginRequest: {type: object, required: [username, password, device_name], properties: {username: {type: string}, password: {type: string}, device_name: {type: string}}}
+    RegisterRequest: {type: object, required: [invite_code, username, password, device_name], properties: {invite_code: {type: string}, username: {type: string}, password: {type: string, minLength: 10}, device_name: {type: string}}}
+    RefreshRequest: {type: object, required: [refresh_token], properties: {refresh_token: {type: string}}}
+    Session:
+      type: object
+      properties: {account_id: {type: string, format: uuid}, device_id: {type: string, format: uuid}, username: {type: string}, is_admin: {type: boolean}, access_token: {type: string}, access_expires_in_secs: {type: integer}, refresh_token: {type: string}}
+    DeviceList: {type: array, items: {type: object, properties: {device_id: {type: string}, name: {type: string}, created_at: {type: string}, last_seen_at: {type: [string, "null"]}, current: {type: boolean}}}}
+    Role: {type: string, enum: [owner, editor, viewer]}
+    Position: {type: object, properties: {after: {type: string, format: uuid}, before: {type: string, format: uuid}}}
+    TrackDescriptor:
+      type: object
+      required: [track_id, title, artist]
+      properties: {track_id: {type: string, format: uuid}, title: {type: string}, artist: {type: string}, album: {type: string}, duration_ms: {type: integer}, sha256: {type: string, pattern: "^[0-9a-f]{64}$"}, size_bytes: {type: integer}, isrc: {type: string}, provider: {type: object, properties: {provider: {type: string}, id: {type: string}}}, file_ext: {type: string}, asset_id: {type: string, format: uuid}}
+    OpKind:
+      oneOf:
+        - {type: object, required: [type, name], properties: {type: {const: playlist_rename}, name: {type: string}}}
+        - {type: object, required: [type, entry_id, track], properties: {type: {const: entry_add}, entry_id: {type: string, format: uuid}, track: {$ref: '#/components/schemas/TrackDescriptor'}, position: {$ref: '#/components/schemas/Position'}}}
+        - {type: object, required: [type, entry_id], properties: {type: {const: entry_remove}, entry_id: {type: string, format: uuid}}}
+        - {type: object, required: [type, entry_id], properties: {type: {const: entry_move}, entry_id: {type: string, format: uuid}, position: {$ref: '#/components/schemas/Position'}}}
+        - {type: object, description: server-only, properties: {type: {const: track_asset_published}, track_id: {type: string}, asset_id: {type: string}}}
+    Operation: {type: object, required: [op_id, kind], properties: {op_id: {type: string, format: uuid}, kind: {$ref: '#/components/schemas/OpKind'}}}
+    AcceptedOp: {type: object, properties: {revision: {type: integer}, op_id: {type: string}, actor: {type: string}, kind: {$ref: '#/components/schemas/OpKind'}, accepted_at: {type: string}, note: {type: string}}}
+    PlaylistState: {type: object, properties: {playlist_id: {type: string}, name: {type: string}, revision: {type: integer}, entries: {type: array, items: {type: object, properties: {entry_id: {type: string}, track_id: {type: string}, added_by: {type: string}, added_revision: {type: integer}}}}, tracks: {type: object, additionalProperties: {$ref: '#/components/schemas/TrackDescriptor'}}, tombstones: {type: object, additionalProperties: {type: integer}}}}
+    PlaylistSummary: {type: object, properties: {playlist_id: {type: string}, name: {type: string}, revision: {type: integer}, role: {$ref: '#/components/schemas/Role'}, owner: {type: string}, member_count: {type: integer}, entry_count: {type: integer}, media_sharing: {type: boolean}, can_upload: {type: boolean}, can_download: {type: boolean}}}
+    PlaylistSummaryList: {type: array, items: {$ref: '#/components/schemas/PlaylistSummary'}}
+    CreatePlaylistRequest: {type: object, required: [playlist_id, name], properties: {playlist_id: {type: string, format: uuid}, name: {type: string, maxLength: 255}, media_sharing: {type: boolean}, initial_ops: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/Operation'}}}}
+    UpdatePlaylistRequest: {type: object, properties: {media_sharing: {type: boolean}}}
+    Snapshot: {type: object, properties: {summary: {$ref: '#/components/schemas/PlaylistSummary'}, state: {$ref: '#/components/schemas/PlaylistState'}, min_event_revision: {type: integer}}}
+    EventsPage: {type: object, properties: {events: {type: array, items: {$ref: '#/components/schemas/AcceptedOp'}}, latest_revision: {type: integer}, has_more: {type: boolean}, snapshot_required: {type: boolean}}}
+    SubmitOpsRequest: {type: object, required: [base_revision, ops], properties: {base_revision: {type: integer}, ops: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/Operation'}}}}
+    SubmitOpsResponse: {type: object, properties: {results: {type: array, items: {type: object, properties: {op_id: {type: string}, status: {type: string, enum: [accepted, duplicate, rejected]}, revision: {type: integer}, error: {type: string}}}}, latest_revision: {type: integer}}}
+    CreateInviteRequest: {type: object, required: [role], properties: {role: {type: string, enum: [editor, viewer]}, can_download: {type: boolean}, can_upload: {type: boolean}, expires_in_hours: {type: integer, minimum: 1, maximum: 720}, bind_username: {type: string}}}
+    InviteCreated: {type: object, properties: {invite_id: {type: string}, code: {type: string}, expires_at: {type: string}, server_url: {type: string}, deep_link: {type: string, description: "djaysync://join#server=…&code=… (secret in the fragment)"}}}
+    InviteInfoList: {type: array, items: {type: object, properties: {invite_id: {type: string}, role: {type: string}, created_by: {type: string}, expires_at: {type: string}, redeemed: {type: boolean}, revoked: {type: boolean}}}}
+    InviteCodeRequest: {type: object, required: [code], properties: {code: {type: string}}}
+    InvitePreview: {type: object, properties: {playlist_name: {type: string}, invited_by: {type: string}, role: {type: string}, can_download: {type: boolean}, server_url: {type: string}, expires_at: {type: string}}}
+    MemberList: {type: array, items: {type: object, properties: {account_id: {type: string}, username: {type: string}, role: {$ref: '#/components/schemas/Role'}, can_upload: {type: boolean}, can_download: {type: boolean}, joined_at: {type: string}}}}
+    UpdateMemberRequest: {type: object, properties: {role: {type: string, enum: [editor, viewer]}, can_upload: {type: boolean}, can_download: {type: boolean}}}
+    CreateUploadRequest: {type: object, required: [track_id, sha256, size_bytes], properties: {track_id: {type: string}, sha256: {type: string}, size_bytes: {type: integer}}}
+    UploadStatus: {type: object, properties: {upload_id: {type: string}, track_id: {type: string}, state: {type: string, enum: [open, complete, expired]}, chunk_size: {type: integer}, total_chunks: {type: integer}, missing_chunks: {type: array, items: {type: integer}}, expires_at: {type: string}, asset_id: {type: string}}}
+    UploadComplete: {type: object, properties: {asset_id: {type: string}, revision: {type: integer}}}

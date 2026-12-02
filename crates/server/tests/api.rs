@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default, clippy::needless_lifetimes)]
 //! End-to-end API tests against a real server bound to localhost.
 
 use djaysync_core::*;

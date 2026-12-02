@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Per-user background agent, registered by the app with SMAppService
+         when the user turns on "Keep syncing in the background after login". -->
+    <key>Label</key><string>com.djaysync.agent</string>
+    <key>BundleProgram</key><string>Contents/Resources/djaysync-agent</string>
+    <key>RunAtLoad</key><true/>
+    <!-- Restart after a crash, but stay stopped after "Stop background sync". -->
+    <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+    <key>ProcessType</key><string>Background</string>
+    <key>LowPriorityIO</key><true/>
+    <key>AssociatedBundleIdentifiers</key><array><string>com.djaysync.app</string></array>
+</dict>
+</plist>

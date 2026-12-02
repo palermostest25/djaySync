@@ -457,7 +457,7 @@ pub async fn list_backups(State(s): St, _a: AdminAuth) -> ApiResult<Json<Vec<Val
             Some((t, json!({"file": e.file_name().to_string_lossy(), "size": m.len(), "created_at": rfc3339(t)})))
         })
         .collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
     Ok(Json(v.into_iter().map(|x| x.1).collect()))
 }
 

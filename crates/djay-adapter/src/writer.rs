@@ -1030,7 +1030,7 @@ fn pack(rowids: &[i64]) -> Vec<u8> {
 }
 
 fn unpack(data: &[u8]) -> Option<Vec<i64>> {
-    if data.len() % 8 != 0 {
+    if !data.len().is_multiple_of(8) {
         return None;
     }
     Some(

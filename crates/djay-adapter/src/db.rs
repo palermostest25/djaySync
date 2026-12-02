@@ -57,7 +57,7 @@ pub fn validate_path(path: &Path) -> Result<PathBuf, DbError> {
     if &hdr != SQLITE_HEADER {
         return Err(DbError::NotSqlite);
     }
-    Ok(path.canonicalize().map_err(DbError::from_io)?)
+    path.canonicalize().map_err(DbError::from_io)
 }
 
 /// Open the live database strictly read-only. Never creates a file.

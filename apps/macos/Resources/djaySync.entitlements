@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hardened runtime, not sandboxed: djay's library lives in ~/Music and
+         the helper talks to it and to the user's server. No exceptions needed. -->
+</dict>
+</plist>

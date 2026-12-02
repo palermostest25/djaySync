@@ -62,6 +62,9 @@ impl Position {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+// Ops are short-lived and handled one at a time; boxing the descriptor would
+// complicate every constructor for no measurable gain.
+#[allow(clippy::large_enum_variant)]
 pub enum OpKind {
     /// Rename the shared playlist.
     PlaylistRename { name: String },

@@ -296,6 +296,7 @@ impl Agent {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn record_transfer(
         engine: &Engine,
         p: PlaylistId,

@@ -100,6 +100,7 @@ pub fn token_hash(token: &str) -> Vec<u8> {
 }
 
 /// Create a device and issue a token pair inside an open transaction.
+#[allow(clippy::too_many_arguments)]
 pub fn issue_session(
     c: &Connection,
     account: &str,

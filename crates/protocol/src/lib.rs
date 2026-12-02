@@ -65,6 +65,21 @@ pub const ROUTES: &[(&str, &str)] = &[
     ),
     ("GET", "/v1/playlists/{playlist_id}/assets/{asset_id}"),
     ("GET", "/v1/events/ws"),
+    // Administrator API used by the embedded web UI (/admin).
+    ("GET", "/v1/admin/setup-state"),
+    ("GET", "/v1/admin/overview"),
+    ("GET", "/v1/admin/settings"),
+    ("PUT", "/v1/admin/settings"),
+    ("DELETE", "/v1/admin/settings"),
+    ("GET", "/v1/admin/users"),
+    ("POST", "/v1/admin/users"),
+    ("PATCH", "/v1/admin/users/{account_id}"),
+    ("POST", "/v1/admin/users/{account_id}/revoke-sessions"),
+    ("GET", "/v1/admin/playlists"),
+    ("GET", "/v1/admin/uploads"),
+    ("GET", "/v1/admin/backups"),
+    ("POST", "/v1/admin/backups"),
+    ("POST", "/v1/admin/maintenance/gc"),
 ];
 
 // ---------------------------------------------------------------- errors

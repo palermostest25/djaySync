@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default, clippy::needless_lifetimes)]
 //! Two devices, one real server, two *synthetic* djay libraries with
 //! different path layouts. Exercises the whole product loop except the real
 //! djay application (see docs/TEST_REPORT.md for what this does and does not
@@ -227,7 +228,7 @@ async fn alice_and_bob_share_edit_converge_and_recover() {
     let (alice_private, _) = alice.lib.add_playlist("Alice private", &[&a3]).unwrap();
     // Bob owns identical copies of tracks 0 and 1 elsewhere, plus his own private stuff.
     let b0 = bob.add_file(0, "Elsewhere/Downloads", "bob");
-    let b1 = bob.add_file(1, "Elsewhere/Promo", "bob");
+    let _b1 = bob.add_file(1, "Elsewhere/Promo", "bob");
     let b9 = bob.add_file(9, "Mine", "bob");
     let (bob_private, _) = bob.lib.add_playlist("Bob private", &[&b9, &b0]).unwrap();
 

@@ -256,7 +256,7 @@ impl<'a> Decoder<'a> {
             .ok_or(TsafError::Truncated(self.i))
     }
     fn align(&mut self, n: usize) -> Result<(), TsafError> {
-        while self.i % n != 0 {
+        while !self.i.is_multiple_of(n) {
             if self.u8()? != 0 {
                 return Err(TsafError::BadPadding(self.i - 1));
             }
@@ -455,7 +455,7 @@ struct Encoder {
 
 impl Encoder {
     fn pad(&mut self, n: usize) {
-        while self.out.len() % n != 0 {
+        while !self.out.len().is_multiple_of(n) {
             self.out.push(0);
         }
     }

@@ -803,7 +803,7 @@ impl Engine {
                 .clone()
                 .unwrap_or_else(|| PlaylistState::new(link.playlist_id, ""));
             let mut rev = proj.revision;
-            let me = self.client.account().unwrap_or_else(AccountId::new);
+            let me = self.client.account().unwrap_or_default();
             for op in &pending {
                 rev += 1;
                 let _ = proj.apply(&op.kind, me, rev);

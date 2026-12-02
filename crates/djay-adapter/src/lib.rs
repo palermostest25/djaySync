@@ -51,7 +51,7 @@ pub fn inspect(
     let env = compat::DetectedEnv {
         app_version: app.and_then(|a| a.version.clone()),
         app_build: app.and_then(|a| a.build.clone()),
-        os: std::env::consts::OS.replace("macos", "macos"),
+        os: std::env::consts::OS.to_string(),
         os_version: None,
         schema_fingerprint: Some(fp),
         structures_decoded,
