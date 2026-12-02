@@ -946,3 +946,166 @@ async fn websocket_notifies_members_only() {
     assert!(tokio_tungstenite::connect_async(req).await.is_err());
     srv.handle.abort();
 }
+
+#[tokio::test]
+async fn admin_settings_users_and_exposure() {
+    let (srv, _t) = start(false).await;
+    let alice = bootstrap_admin(&srv.base, &srv.dir).await;
+    let http = reqwest::Client::new();
+    // Web UI is served, with a strict CSP, and hidden from Cloudflare-routed requests (lan-only default).
+    let r = http
+        .get(format!("{}/admin/", srv.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+    assert!(r.headers()["content-security-policy"]
+        .to_str()
+        .unwrap()
+        .contains("script-src 'self'"));
+    let r = http
+        .get(format!("{}/admin/", srv.base))
+        .header("cf-connecting-ip", "203.0.113.9")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    let r = http
+        .get(format!("{}/v1/admin/overview", srv.base))
+        .bearer_auth(&alice.token)
+        .header("cf-connecting-ip", "203.0.113.9")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    let st: serde_json::Value = Client::anon(&srv.base)
+        .ok(M::GET, "/v1/admin/setup-state", None)
+        .await;
+    assert_eq!(st["needs_setup"], false);
+
+    // Overview and settings.
+    let o: serde_json::Value = alice.ok(M::GET, "/v1/admin/overview", None).await;
+    assert_eq!(o["counts"]["accounts"], 1);
+    let s: serde_json::Value = alice.ok(M::GET, "/v1/admin/settings", None).await;
+    assert_eq!(s["overridden"], false);
+    let mut new = s["settings"].clone();
+    new["media_mode"] = json!("enabled");
+    new["invite_default_hours"] = json!(24);
+    let _: serde_json::Value = alice
+        .ok(M::PUT, "/v1/admin/settings", Some(new.clone()))
+        .await;
+    let info: ServerInfo = alice.ok(M::GET, "/v1/info", None).await;
+    assert!(
+        info.media_enabled,
+        "runtime change takes effect immediately"
+    );
+    let mut bad = new.clone();
+    bad["chunk_bytes"] = json!(10);
+    assert_eq!(
+        alice.status(M::PUT, "/v1/admin/settings", Some(bad)).await,
+        StatusCode::BAD_REQUEST
+    );
+    let mut unknown = new.clone();
+    unknown["public_url"] = json!("https://evil.example");
+    assert_eq!(
+        alice
+            .status(M::PUT, "/v1/admin/settings", Some(unknown))
+            .await,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "deployment settings are not editable"
+    );
+    // Persisted across restart.
+    srv.handle.abort();
+    let srv2 = start_in(srv.dir.clone(), false).await;
+    let alice = Client {
+        base: srv2.base.clone(),
+        ..alice
+    };
+    let info: ServerInfo = alice.ok(M::GET, "/v1/info", None).await;
+    assert!(
+        info.media_enabled,
+        "saved settings override the environment default after restart"
+    );
+    assert_eq!(
+        alice.status(M::DELETE, "/v1/admin/settings", None).await,
+        StatusCode::NO_CONTENT
+    );
+    let info: ServerInfo = alice.ok(M::GET, "/v1/info", None).await;
+    assert!(!info.media_enabled);
+
+    // Users.
+    assert_eq!(
+        alice
+            .status(
+                M::POST,
+                "/v1/admin/users",
+                Some(json!({"username": "dave", "password": "dave-password-1"}))
+            )
+            .await,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        alice
+            .status(
+                M::POST,
+                "/v1/admin/users",
+                Some(json!({"username": "dave", "password": "dave-password-1"}))
+            )
+            .await,
+        StatusCode::CONFLICT
+    );
+    let users: Vec<serde_json::Value> = alice.ok(M::GET, "/v1/admin/users", None).await;
+    let me = users.iter().find(|u| u["username"] == "alice").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let dave = users.iter().find(|u| u["username"] == "dave").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        alice
+            .status(
+                M::PATCH,
+                &format!("/v1/admin/users/{me}"),
+                Some(json!({"is_admin": false}))
+            )
+            .await,
+        StatusCode::BAD_REQUEST
+    );
+    let d: Session = Client::anon(&srv2.base)
+        .ok(
+            M::POST,
+            "/v1/auth/login",
+            Some(json!({"username": "dave", "password": "dave-password-1", "device_name": "x"})),
+        )
+        .await;
+    let dave_c = Client::anon(&srv2.base).with(d);
+    assert_eq!(
+        dave_c.status(M::GET, "/v1/admin/overview", None).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        alice
+            .status(
+                M::PATCH,
+                &format!("/v1/admin/users/{dave}"),
+                Some(json!({"disabled": true}))
+            )
+            .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        dave_c.status(M::GET, "/v1/playlists", None).await,
+        StatusCode::UNAUTHORIZED,
+        "disabling signs the user out"
+    );
+
+    // Backups and maintenance.
+    let b: serde_json::Value = alice.ok(M::POST, "/v1/admin/backups", None).await;
+    assert!(b["file"].as_str().unwrap().ends_with(".sqlite3"));
+    let list: Vec<serde_json::Value> = alice.ok(M::GET, "/v1/admin/backups", None).await;
+    assert_eq!(list.len(), 1);
+    let _: serde_json::Value = alice.ok(M::POST, "/v1/admin/maintenance/gc", None).await;
+    srv2.handle.abort();
+}

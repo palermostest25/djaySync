@@ -33,7 +33,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 type St = State<Arc<AppState>>;
 
 fn require_media(s: &AppState) -> ApiResult<()> {
-    if s.cfg.media_mode != MediaMode::Enabled {
+    if s.cfg().media_mode != MediaMode::Enabled {
         return Err(ApiError::media_disabled());
     }
     Ok(())
@@ -50,7 +50,7 @@ pub fn blob_path(media_dir: &std::path::Path, sha: &str) -> PathBuf {
 }
 
 fn transit_dir(s: &AppState, upload: &str) -> PathBuf {
-    s.cfg.transit_dir.join(upload)
+    s.cfg().transit_dir.join(upload)
 }
 
 struct UploadRow {
@@ -164,14 +164,14 @@ pub async fn create_upload(
             "sha256 must be 64 lower-case hex characters",
         ));
     }
-    if req.size_bytes == 0 || req.size_bytes > s.cfg.max_asset_bytes {
+    if req.size_bytes == 0 || req.size_bytes > s.cfg().max_asset_bytes {
         return Err(ApiError::too_large(format!(
             "files larger than {} bytes cannot be shared",
-            s.cfg.max_asset_bytes
+            s.cfg().max_asset_bytes
         )));
     }
     let acc = a.account();
-    let cfg = s.cfg.clone();
+    let cfg = s.cfg().clone();
     let status = s
         .db
         .call(move |c| {
@@ -416,7 +416,7 @@ pub async fn complete_upload(
     }
     // Assemble and verify outside the DB lock.
     let dir = transit_dir(&s, &id);
-    let staging = s.cfg.media_dir.join(".staging");
+    let staging = s.cfg().media_dir.join(".staging");
     tokio::fs::create_dir_all(&staging).await?;
     let tmp = staging.join(format!("{id}.assemble"));
     let (sha, size) = {
@@ -458,7 +458,7 @@ pub async fn complete_upload(
             "the uploaded file did not match its checksum; the upload was reset",
         ));
     }
-    let dest = blob_path(&s.cfg.media_dir, &sha);
+    let dest = blob_path(&s.cfg().media_dir, &sha);
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
@@ -557,7 +557,7 @@ pub async fn get_asset(
             Ok((sha, size as u64))
         })
         .await?;
-    let path = blob_path(&s.cfg.media_dir, &sha);
+    let path = blob_path(&s.cfg().media_dir, &sha);
     let mut f = tokio::fs::File::open(&path)
         .await
         .map_err(|_| ApiError::unavailable("audio file is not available on the server"))?;

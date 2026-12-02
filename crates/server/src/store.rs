@@ -7,7 +7,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../../../server/migrations/0001_init.sql"))];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../../../server/migrations/0001_init.sql")),
+    (
+        2,
+        include_str!("../../../server/migrations/0002_settings.sql"),
+    ),
+];
 
 #[derive(Clone)]
 pub struct Db {

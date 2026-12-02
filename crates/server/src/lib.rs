@@ -1,6 +1,7 @@
 //! djaySync server: authoritative per-playlist sequencer, invitations,
 //! notifications and authorised store-and-forward media.
 
+pub mod admin;
 pub mod api;
 pub mod auth;
 pub mod config;
@@ -9,7 +10,9 @@ pub mod gc;
 pub mod media;
 pub mod ratelimit;
 pub mod sequencer;
+pub mod settings;
 pub mod store;
+pub mod web;
 pub mod ws;
 
 use axum::extract::DefaultBodyLimit;
@@ -32,7 +35,11 @@ pub enum Notice {
 }
 
 pub struct AppState {
-    pub cfg: Config,
+    /// Effective configuration (file/env defaults + persisted runtime
+    /// overrides). Swapped atomically when an admin saves settings.
+    cfg: std::sync::RwLock<Arc<Config>>,
+    /// File/env configuration before runtime overrides ("defaults").
+    pub base_cfg: Config,
     pub db: store::Db,
     pub notices: broadcast::Sender<Notice>,
     pub limiter: ratelimit::Limiter,
@@ -44,8 +51,11 @@ pub struct AppState {
 impl AppState {
     pub fn new(cfg: Config, db: store::Db) -> Arc<Self> {
         let (tx, _) = broadcast::channel(1024);
+        let base_cfg = cfg.clone();
+        let cfg = settings::effective(&cfg, &db).unwrap_or(cfg);
         Arc::new(Self {
-            cfg,
+            base_cfg,
+            cfg: std::sync::RwLock::new(Arc::new(cfg)),
             db,
             notices: tx,
             limiter: ratelimit::Limiter::default(),
@@ -53,6 +63,14 @@ impl AppState {
             started_at: std::time::Instant::now(),
         })
     }
+    pub fn cfg(&self) -> Arc<Config> {
+        self.cfg.read().expect("cfg lock").clone()
+    }
+
+    pub fn set_cfg(&self, c: Config) {
+        *self.cfg.write().expect("cfg lock") = Arc::new(c);
+    }
+
     pub fn notify(&self, n: Notice) {
         let _ = self.notices.send(n);
     }
@@ -91,7 +109,8 @@ async fn api_headers(req: Request<axum::body::Body>, next: Next) -> Response {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    let chunk_limit = state.cfg.chunk_bytes as usize + 64 * 1024;
+    // Upper bound for any chunk size an admin can configure at runtime.
+    let chunk_limit = 64 * 1024 * 1024 + 64 * 1024;
     let media = Router::new()
         .route(
             "/v1/playlists/{playlist_id}/assets/uploads/{upload_id}/chunks/{index}",
@@ -155,8 +174,40 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/events/ws", get(ws::handler))
         .layer(DefaultBodyLimit::max(1024 * 1024));
 
+    let admin = Router::new()
+        .route("/v1/admin/setup-state", get(admin::setup_state))
+        .route("/v1/admin/overview", get(admin::overview))
+        .route(
+            "/v1/admin/settings",
+            get(admin::get_settings)
+                .put(admin::put_settings)
+                .delete(admin::reset_settings),
+        )
+        .route(
+            "/v1/admin/users",
+            get(admin::list_users).post(admin::create_user),
+        )
+        .route("/v1/admin/users/{account_id}", patch(admin::update_user))
+        .route(
+            "/v1/admin/users/{account_id}/revoke-sessions",
+            post(admin::revoke_user_sessions),
+        )
+        .route("/v1/admin/playlists", get(admin::list_playlists))
+        .route("/v1/admin/uploads", get(admin::list_uploads))
+        .route(
+            "/v1/admin/backups",
+            get(admin::list_backups).post(admin::create_backup),
+        )
+        .route("/v1/admin/maintenance/gc", post(admin::run_gc))
+        .route("/", get(web::root))
+        .route("/admin", get(web::root))
+        .route("/admin/", get(web::index))
+        .route("/admin/{file}", get(web::asset))
+        .layer(DefaultBodyLimit::max(64 * 1024));
+
     Router::new()
         .route("/healthz", get(api::healthz))
+        .merge(admin)
         .route("/readyz", get(api::readyz))
         .merge(api)
         .merge(media)

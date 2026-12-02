@@ -16,7 +16,7 @@ pub struct GcReport {
 
 pub async fn run(s: Arc<AppState>) {
     let mut t = tokio::time::interval(std::time::Duration::from_secs(
-        s.cfg.gc_interval_secs.max(60),
+        s.cfg().gc_interval_secs.max(60),
     ));
     loop {
         t.tick().await;
@@ -29,7 +29,7 @@ pub async fn run(s: Arc<AppState>) {
 }
 
 pub async fn collect(s: &AppState) -> Result<GcReport, crate::error::ApiError> {
-    let grace = s.cfg.gc_grace_hours as i64 * 3600;
+    let grace = s.cfg().gc_grace_hours as i64 * 3600;
     let (expired, blobs, tokens) = s
         .db
         .call(move |c| {
@@ -53,7 +53,7 @@ pub async fn collect(s: &AppState) -> Result<GcReport, crate::error::ApiError> {
         })
         .await?;
     for id in &expired {
-        let _ = tokio::fs::remove_dir_all(s.cfg.transit_dir.join(id)).await;
+        let _ = tokio::fs::remove_dir_all(s.cfg().transit_dir.join(id)).await;
     }
     let mut deleted = 0;
     let _guard = s.blob_lock.lock().await;
@@ -69,7 +69,7 @@ pub async fn collect(s: &AppState) -> Result<GcReport, crate::error::ApiError> {
             })
             .await?;
         if n == 1 {
-            let _ = tokio::fs::remove_file(blob_path(&s.cfg.media_dir, sha)).await;
+            let _ = tokio::fs::remove_file(blob_path(&s.cfg().media_dir, sha)).await;
             deleted += 1;
         }
     }

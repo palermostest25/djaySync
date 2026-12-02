@@ -555,6 +555,7 @@ dependencies = [
  "djaysync-protocol",
  "futures",
  "hex",
+ "libc",
  "rand 0.8.8",
  "reqwest",
  "rpassword",

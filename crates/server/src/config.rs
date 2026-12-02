@@ -20,6 +20,18 @@ pub enum MediaMode {
     Enabled,
 }
 
+/// Who may reach the web admin UI and `/v1/admin` API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AdminUi {
+    /// Reachable from anywhere the server is reachable (use Cloudflare Access).
+    On,
+    /// Refused for requests that arrive through Cloudflare (they carry
+    /// `CF-Connecting-IP`); reachable on the LAN/published port only.
+    LanOnly,
+    Off,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -54,6 +66,7 @@ pub struct Config {
     pub trust_cf_connecting_ip: bool,
     pub log_level: String,
     pub log_json: bool,
+    pub admin_ui: AdminUi,
 }
 
 impl Default for Config {
@@ -82,6 +95,7 @@ impl Default for Config {
             trust_cf_connecting_ip: false,
             log_level: "info".into(),
             log_json: false,
+            admin_ui: AdminUi::LanOnly,
         }
     }
 }
@@ -158,6 +172,14 @@ impl Config {
         );
         if let Some(v) = get("DJAYSYNC_TRUST_CF_CONNECTING_IP") {
             self.trust_cf_connecting_ip = matches!(v.as_str(), "1" | "true" | "yes");
+        }
+        if let Some(v) = get("DJAYSYNC_ADMIN_UI") {
+            self.admin_ui = match v.as_str() {
+                "on" => AdminUi::On,
+                "lan-only" => AdminUi::LanOnly,
+                "off" => AdminUi::Off,
+                _ => anyhow::bail!("DJAYSYNC_ADMIN_UI must be on, lan-only or off"),
+            };
         }
         if let Some(v) = get("DJAYSYNC_LOG_JSON") {
             self.log_json = matches!(v.as_str(), "1" | "true" | "yes");

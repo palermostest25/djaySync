@@ -43,3 +43,6 @@ rpassword = "7.4.0"
 reqwest.workspace = true
 tokio-tungstenite.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.177"

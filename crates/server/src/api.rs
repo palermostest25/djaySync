@@ -26,7 +26,7 @@ type St = State<Arc<AppState>>;
 const MIN15: Duration = Duration::from_secs(15 * 60);
 
 fn client_ip(state: &AppState, headers: &HeaderMap, addr: Option<SocketAddr>) -> String {
-    if state.cfg.trust_cf_connecting_ip {
+    if state.cfg().trust_cf_connecting_ip {
         if let Some(v) = headers
             .get("cf-connecting-ip")
             .and_then(|v| v.to_str().ok())
@@ -61,8 +61,8 @@ pub async fn readyz(State(s): St) -> Result<Json<Health>, ApiError> {
         Ok(())
     })
     .await?;
-    if s.cfg.media_mode == MediaMode::Enabled {
-        for d in [&s.cfg.media_dir, &s.cfg.transit_dir] {
+    if s.cfg().media_mode == MediaMode::Enabled {
+        for d in [&s.cfg().media_dir, &s.cfg().transit_dir] {
             let probe = d.join(".ready-probe");
             std::fs::write(&probe, b"")
                 .map_err(|_| ApiError::unavailable("storage not writable"))?;
@@ -78,11 +78,11 @@ pub async fn info(State(s): St) -> Json<ServerInfo> {
     Json(ServerInfo {
         protocol_version: PROTOCOL_VERSION,
         server_version: env!("CARGO_PKG_VERSION").into(),
-        public_url: s.cfg.public_url().into(),
-        media_enabled: s.cfg.media_mode == MediaMode::Enabled,
-        max_chunk_bytes: s.cfg.chunk_bytes,
-        max_asset_bytes: s.cfg.max_asset_bytes,
-        registration: match s.cfg.registration {
+        public_url: s.cfg().public_url().into(),
+        media_enabled: s.cfg().media_mode == MediaMode::Enabled,
+        max_chunk_bytes: s.cfg().chunk_bytes,
+        max_asset_bytes: s.cfg().max_asset_bytes,
+        registration: match s.cfg().registration {
             Registration::InviteOnly => "invite-only".into(),
             Registration::Disabled => "disabled".into(),
         },
@@ -113,7 +113,10 @@ pub async fn bootstrap(
     .await
     .map_err(|_| ApiError::internal())?
     .map_err(|_| ApiError::internal())?;
-    let (at, rd) = (s.cfg.access_token_ttl_secs, s.cfg.refresh_token_ttl_days);
+    let (at, rd) = (
+        s.cfg().access_token_ttl_secs,
+        s.cfg().refresh_token_ttl_days,
+    );
     let session = s
         .db
         .call(move |c| {
@@ -192,7 +195,10 @@ pub async fn login(
     };
     s.limiter
         .reset(&format!("login-user:{}", req.username.to_ascii_lowercase()));
-    let (at, rd) = (s.cfg.access_token_ttl_secs, s.cfg.refresh_token_ttl_days);
+    let (at, rd) = (
+        s.cfg().access_token_ttl_secs,
+        s.cfg().refresh_token_ttl_days,
+    );
     let dn = req.device_name.clone();
     let sess =
         s.db.call(move |c| {
@@ -209,7 +215,10 @@ pub async fn refresh(State(s): St, Json(req): Json<RefreshRequest>) -> ApiResult
     if !req.refresh_token.starts_with("dsr_") || req.refresh_token.len() > 200 {
         return Err(ApiError::unauthorized());
     }
-    let (at, rd) = (s.cfg.access_token_ttl_secs, s.cfg.refresh_token_ttl_days);
+    let (at, rd) = (
+        s.cfg().access_token_ttl_secs,
+        s.cfg().refresh_token_ttl_days,
+    );
     let res = s
         .db
         .call(move |c| {
@@ -270,7 +279,7 @@ pub async fn register(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Json(req): Json<RegisterRequest>,
 ) -> ApiResult<Json<Session>> {
-    if s.cfg.registration != Registration::InviteOnly {
+    if s.cfg().registration != Registration::InviteOnly {
         return Err(ApiError::forbidden(
             "registration is disabled on this server",
         ));
@@ -289,7 +298,10 @@ pub async fn register(
         .await
         .map_err(|_| ApiError::internal())?
         .map_err(|_| ApiError::internal())?;
-    let (at, rd) = (s.cfg.access_token_ttl_secs, s.cfg.refresh_token_ttl_days);
+    let (at, rd) = (
+        s.cfg().access_token_ttl_secs,
+        s.cfg().refresh_token_ttl_days,
+    );
     let (sess, pid) = s
         .db
         .call(move |c| {
@@ -437,7 +449,7 @@ pub async fn create_playlist(
     }
     let acc = a.account();
     let actor = a.account_id;
-    let media = req.media_sharing && s.cfg.media_mode == MediaMode::Enabled;
+    let media = req.media_sharing && s.cfg().media_mode == MediaMode::Enabled;
     let sum = s
         .db
         .call(move |c| {
@@ -481,7 +493,7 @@ pub async fn update_playlist(
     Json(req): Json<UpdatePlaylistRequest>,
 ) -> ApiResult<Json<PlaylistSummary>> {
     let acc = a.account();
-    let media_mode = s.cfg.media_mode;
+    let media_mode = s.cfg().media_mode;
     let sum =
         s.db.call(move |c| {
             let p = pid.to_string();
@@ -730,7 +742,7 @@ pub async fn create_invite(
             "invitations can grant editor or viewer access",
         ));
     }
-    let hours = req.expires_in_hours.unwrap_or(s.cfg.invite_default_hours);
+    let hours = req.expires_in_hours.unwrap_or(s.cfg().invite_default_hours);
     if !(1..=720).contains(&hours) {
         return Err(ApiError::bad_request(
             "expiry must be between 1 and 720 hours",
@@ -770,7 +782,7 @@ pub async fn create_invite(
             Ok(())
         })
         .await?;
-    let server = s.cfg.public_url().to_string();
+    let server = s.cfg().public_url().to_string();
     Ok(Json(InviteCreated {
         invite_id: id,
         deep_link: invite_deep_link(&server, &code),
@@ -851,7 +863,7 @@ pub async fn preview_invite(
         30,
         MIN15,
     )?;
-    let server = s.cfg.public_url().to_string();
+    let server = s.cfg().public_url().to_string();
     let p =
         s.db.call(move |c| {
             let inv = find_invite(c, &req.code)?;
