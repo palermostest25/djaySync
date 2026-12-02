@@ -1,0 +1,5 @@
+{
+  "_comment": "Validated djay builds. An entry may only be added with evidence from a real djay run recorded in docs/TEST_REPORT.md (see docs/COMPATIBILITY.md, 'Adding a registry entry'). No entries exist yet: every djay version is read-only.",
+  "schema_version": 1,
+  "entries": []
+}

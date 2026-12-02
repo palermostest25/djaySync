@@ -1,0 +1,31 @@
+[package]
+name = "djaysync-djay-adapter"
+description = "Read-only discovery, TSAF codec and fail-closed write pipeline for djay's MediaLibrary.db"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Synthetic fixture library builder (tests, dev harness, CLI make-fixture).
+synthetic = []
+
+[dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+percent-encoding.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.177"
+
+[dev-dependencies]
+tempfile.workspace = true
+proptest.workspace = true
+djaysync-djay-adapter = { path = ".", features = ["synthetic"] }

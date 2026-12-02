@@ -1,0 +1,63 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/protocol",
+    "crates/djay-adapter",
+    "crates/sync-engine",
+    "crates/media",
+    "crates/platform",
+    "crates/agent",
+    "crates/server",
+    "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+repository = "https://github.com/palermostest25/djaySync"
+publish = false
+
+[workspace.dependencies]
+djaysync-core = { path = "crates/core" }
+djaysync-protocol = { path = "crates/protocol" }
+djaysync-djay-adapter = { path = "crates/djay-adapter" }
+djaysync-sync-engine = { path = "crates/sync-engine" }
+djaysync-media = { path = "crates/media" }
+djaysync-platform = { path = "crates/platform" }
+
+anyhow = "1.0.100"
+thiserror = "2.0.17"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+uuid = { version = "1.18.1", features = ["v4", "serde"] }
+tokio = { version = "1.48.0", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "time", "sync", "signal"] }
+axum = { version = "0.8.6", features = ["ws", "macros"] }
+tower = { version = "0.5.2", features = ["util", "limit", "timeout"] }
+tower-http = { version = "0.6.6", features = ["trace", "limit", "set-header"] }
+reqwest = { version = "0.12.24", default-features = false, features = ["json", "rustls-tls", "stream"] }
+rusqlite = { version = "0.37.0", features = ["bundled", "backup"] }
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.20", features = ["env-filter", "json"] }
+argon2 = { version = "0.5.3", features = ["std"] }
+sha2 = "0.10.9"
+rand = "0.8.5"
+base64 = "0.22.1"
+hex = "0.4.3"
+clap = { version = "4.5.51", features = ["derive", "env"] }
+proptest = "1.9.0"
+tempfile = "3.23.0"
+futures = "0.3.31"
+tokio-tungstenite = { version = "0.28.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+subtle = "2.6.1"
+bytes = "1.10.1"
+percent-encoding = "2.3.2"
+toml = "0.9.8"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

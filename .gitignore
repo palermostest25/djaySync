@@ -1,0 +1,13 @@
+/target
+/research/
+*.part
+*.sqlite3
+*.db-wal
+*.db-shm
+.DS_Store
+/dist/
+/apps/macos/.build/
+/apps/macos/build/
+.env
+*.tunnel-token
+secrets/
