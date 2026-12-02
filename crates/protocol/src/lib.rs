@@ -33,6 +33,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/v1/devices/{device_id}"),
     ("GET", "/v1/playlists"),
     ("POST", "/v1/playlists"),
+    ("PATCH", "/v1/playlists/{playlist_id}"),
     ("DELETE", "/v1/playlists/{playlist_id}"),
     ("GET", "/v1/playlists/{playlist_id}/snapshot"),
     ("GET", "/v1/playlists/{playlist_id}/events"),
@@ -180,6 +181,13 @@ pub struct CreatePlaylistRequest {
     /// Initial entries, applied atomically as revisions 1..n.
     #[serde(default)]
     pub initial_ops: Vec<Operation>,
+}
+
+/// Owner-only playlist settings.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdatePlaylistRequest {
+    #[serde(default)]
+    pub media_sharing: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
