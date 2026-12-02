@@ -85,7 +85,7 @@ Apple-silicon idle CPU/RSS of the configured agent and UI launch time: **not mea
 | Two-way sync, conflicts, offline, recovery (server side + engine) | pass |
 | Storage policy (quotas, reservations, volume checks, safe placement) | pass (unit/e2e) |
 | macOS app compiles, tests, packages | pass (CI) |
-| App UI exercised by a person (light/dark, small window, keyboard, VoiceOver, sleep/wake) | **unverified** |
+| App UI exercised by a person (light/dark, small window, keyboard, VoiceOver, sleep/wake) | **unverified** — no screenshots of the Mac UI exist yet (offscreen rendering under `swift test` crashed and was removed) |
 | Native create/add/reorder/remove/rename in **real djay 6** | **unverified — blocker** |
 | Media registration into djay | **not implemented — blocker for automatic downloads into djay** |
 | Developer ID signing + notarisation | **blocked** (no credentials) |

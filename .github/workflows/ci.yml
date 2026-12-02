@@ -50,15 +50,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Rust tests (macOS-specific code paths)
         run: cargo test --locked -p djaysync-djay-adapter -p djaysync-platform -p djaysync-sync-engine -p djaysync-e2e
-      - name: Swift tests (also renders UI snapshots)
+      - name: Swift tests
         working-directory: apps/macos
-        run: SNAPSHOT_DIR="$GITHUB_WORKSPACE/dist/snapshots" swift test
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ui-snapshots
-          path: dist/snapshots
-          if-no-files-found: warn
+        run: swift test
       - name: Build app and DMG (ad-hoc signed unless signing secrets exist)
         run: scripts/build-macos.sh
       - uses: actions/upload-artifact@v4
