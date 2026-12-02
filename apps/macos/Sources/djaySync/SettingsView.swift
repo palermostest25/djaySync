@@ -275,40 +275,48 @@ struct LibrarySettings: View {
             } header: {
                 Text("Compatibility")
             } footer: {
-                Text("djaySync reads your library through a private snapshot and never changes it while djay is open. Writing is only possible for djay versions that have been tested with djaySync.")
+                Text("djaySync reads your library through a private snapshot and never changes it while djay is open.")
             }
             if let s = model.settings {
                 Section {
-                    Toggle("Allow djaySync to update shared playlists in djay", isOn: Binding(
+                    Toggle("Update shared playlists in djay", isOn: Binding(
                         get: { s.writeConsent },
                         set: { on in
                             if on { showConsent = true } else { model.update { $0.writeConsent = false } }
                         }))
-                    .disabled(model.status.compatStatus != "verified" && !s.writeConsent)
-                    if model.status.compatStatus != "verified" {
-                        Text("Not available for this djay version yet; shared playlists stay read-only on this Mac.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    Toggle("Also on djay versions that haven't been tested (experimental)", isOn: Binding(
+                        get: { s.experimentalWrites },
+                        set: { v in model.update { $0.experimentalWrites = v } }))
+                    .disabled(!s.writeConsent)
+                    LabeledContent("Mode", value: modeLabel)
                 } header: {
                     Text("Writing into djay")
                 } footer: {
-                    Text("Changes are applied only after djay quits normally, after a verified backup of your library. Algoriddim does not support third-party changes to its database.")
+                    Text("Changes are applied only while djay is closed, right after a verified backup of your library (see Backups). If you open djay during an update, djaySync asks it to wait and reopens it a moment later. Algoriddim does not support third-party changes to its database.")
                 }
                 .alert("Allow djaySync to update djay?", isPresented: $showConsent) {
                     Button("Cancel", role: .cancel) {}
                     Button("Allow") { model.update { $0.writeConsent = true } }
                 } message: {
-                    Text("djaySync will add, remove and reorder entries of shared playlists in djay's library while djay is closed, after making a backup. Your other playlists, cues and history are never changed. This is not an Algoriddim feature.")
+                    Text("djaySync will create shared playlists and add, remove and reorder their entries in djay's library while djay is closed, after making a backup. Your other playlists, cues and history are never changed.")
                 }
             }
         }
         .task { discovery = try? await model.agent.call("discover_libraries") }
     }
 
+    private var modeLabel: String {
+        switch model.status.writeMode {
+        case "verified": return "On (tested djay version)"
+        case "experimental": return model.status.writesEnabled ? "On (experimental)" : "Off"
+        default: return "Off"
+        }
+    }
+
     private var compatLabel: String {
         switch model.status.compatStatus {
         case "verified": return "Tested"
-        case "unverified": return "Read-only (not yet tested)"
+        case "unverified": return "Not yet tested"
         case "unsupported": return "Unsupported"
         default: return "Unknown"
         }

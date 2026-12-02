@@ -41,6 +41,13 @@ pub struct AgentStatus {
     pub library_error: Option<String>,
     /// Drives the menu bar icon badge.
     pub needs_attention: bool,
+    /// Transient message, e.g. while djay is held during a sync.
+    pub notice: Option<String>,
+    /// True while djaySync is writing into djay's library.
+    pub writing: bool,
+    /// verified | experimental | read-only
+    pub write_mode: String,
+    pub version: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,6 +99,7 @@ impl Agent {
             min_free_reserve: settings.min_free_reserve_bytes,
             backup_retention: settings.backup_retention,
             write_consent: settings.write_consent,
+            experimental_writes: settings.experimental_writes,
             performance_lock: settings.performance_lock,
             ..Default::default()
         }));
@@ -140,6 +148,7 @@ impl Agent {
         n.min_free_reserve = s.min_free_reserve_bytes;
         n.backup_retention = s.backup_retention;
         n.write_consent = s.write_consent;
+        n.experimental_writes = s.experimental_writes;
         n.performance_lock = s.performance_lock;
         Ok(())
     }
@@ -229,6 +238,8 @@ impl Agent {
             st.report = r;
         }
         st.needs_attention = needs_attention(&st);
+        st.write_mode = writer.mode().into();
+        st.version = crate::VERSION.into();
     }
 
     async fn transfer_rows(&self) -> Vec<TransferRow> {
@@ -442,7 +453,15 @@ impl Agent {
                 .map_err(err)
         };
         match method {
-            "status" => Ok(serde_json::to_value(self.status.read().unwrap().clone()).map_err(err)?),
+            "status" => {
+                let mut st = self.status.read().unwrap().clone();
+                // Live values that change in the middle of a cycle.
+                let n = self.native.read().unwrap();
+                st.notice = n.notice.lock().unwrap().clone();
+                st.writing = n.writing.load(std::sync::atomic::Ordering::SeqCst);
+                drop(n);
+                Ok(serde_json::to_value(st).map_err(err)?)
+            }
             "sync_now" => {
                 self.run_cycle().await;
                 Ok(serde_json::to_value(self.status.read().unwrap().clone()).map_err(err)?)

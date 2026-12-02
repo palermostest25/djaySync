@@ -23,6 +23,10 @@ struct AgentStatus: Decodable, Equatable {
     var transfers: [TransferRow]
     var libraryError: String?
     var needsAttention: Bool
+    var notice: String? = nil
+    var writing: Bool? = nil
+    var writeMode: String? = nil
+    var version: String? = nil
 
     static let empty = AgentStatus(
         serverUrl: nil, signedIn: false, username: nil, online: false, lastSyncUnix: nil, syncing: false,
@@ -228,6 +232,7 @@ struct AgentSettings: Codable, Equatable {
     var minFreeReserveBytes: UInt64
     var backupRetention: Int
     var writeConsent: Bool
+    var experimentalWrites: Bool
     var paused: Bool
     var performanceLock: Bool
     var syncIntervalSecs: UInt64

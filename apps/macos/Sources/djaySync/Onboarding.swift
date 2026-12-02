@@ -102,8 +102,8 @@ struct OnboardingView: View {
             if let p = model.status.libraryPath {
                 Label((p as NSString).abbreviatingWithTildeInPath, systemImage: "music.note.house").lineLimit(1).truncationMode(.middle)
                 Text(model.status.writesEnabled
-                     ? "This djay version is supported: shared playlists can be updated in djay while it's closed."
-                     : (model.status.compatReasons.first ?? "djaySync can read and share your playlists. Writing friends' changes into djay is not yet available for this version."))
+                     ? "Shared playlists will be updated in djay while it's closed, after a backup of your library."
+                     : (model.status.writeBlockReason ?? "djaySync can read and share your playlists."))
                     .foregroundStyle(.secondary)
             } else {
                 Text(model.status.libraryError ?? "Looking for your djay library…").foregroundStyle(.secondary)

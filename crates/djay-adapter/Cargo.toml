@@ -21,6 +21,7 @@ hex.workspace = true
 uuid.workspace = true
 tracing.workspace = true
 percent-encoding.workspace = true
+sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.177"

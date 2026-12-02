@@ -169,7 +169,7 @@ struct JoinView: View {
                 Label("You joined “\(joined.name)”", systemImage: "checkmark.circle.fill")
                 Text(model.status.writesEnabled
                      ? "It appears in djay after the next safe sync (when djay is closed)."
-                     : "It's synced in djaySync. This djay version is read-only for now, so it won't appear in djay yet.")
+                     : "It's synced in djaySync. Turn on writing in Settings › djay Library to add it to djay.")
                     .foregroundStyle(.secondary)
                 HStack { Spacer(); Button("Done") { dismissWindow() }.keyboardShortcut(.defaultAction) }
             } else if let p = preview, let server {

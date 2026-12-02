@@ -830,7 +830,7 @@ fn apply_change(conn: &Connection, ch: &NativeChange) -> Result<(), WriteError> 
                 return Err(WriteError::Precondition("playlist already exists".into()));
             }
             let root_rowid = rowid_of(conn, COLL_PLAYLISTS, ROOT_PLAYLIST_KEY)?
-                .ok_or_else(|| WriteError::Unsupported("library has no root playlist".into()))?;
+                .ok_or_else(|| WriteError::Unsupported("djay's library has no playlist root yet. Create any playlist in djay once, quit djay, and sync again.".into()))?;
             let obj = Object::new(CLASS_PLAYLIST)
                 .with("uuid", Value::Str(uuid.clone()))
                 .with("name", Value::Str(name.clone()))

@@ -32,6 +32,9 @@ pub struct Settings {
     /// One-time informed consent for writing into djay's database. Writes
     /// additionally require a validated djay build.
     pub write_consent: bool,
+    /// Also write into djay builds that haven't been validated yet
+    /// (experimental; full safety pipeline still applies).
+    pub experimental_writes: bool,
     pub paused: bool,
     /// During a set: no downloads, uploads, cache eviction or native writes.
     pub performance_lock: bool,
@@ -52,7 +55,8 @@ impl Default for Settings {
             music_quota_bytes: 10 * GIB,
             min_free_reserve_bytes: 5 * GIB,
             backup_retention: 10,
-            write_consent: false,
+            write_consent: true,
+            experimental_writes: true,
             paused: false,
             performance_lock: false,
             sync_interval_secs: 60,

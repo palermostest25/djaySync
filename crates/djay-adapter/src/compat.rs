@@ -34,6 +34,18 @@ impl Capabilities {
         register_streaming: false,
         performance_metadata: false,
     };
+    /// Capabilities used in experimental mode for builds that are not in the
+    /// registry (opt-in; every write still goes through the full safety
+    /// pipeline: closed djay, verified backup, journal, verification).
+    pub const EXPERIMENTAL: Capabilities = Capabilities {
+        read_playlists: true,
+        create_playlist: true,
+        write_membership: true,
+        rename_playlist: true,
+        register_local_file: false,
+        register_streaming: false,
+        performance_metadata: false,
+    };
     pub fn any_write(&self) -> bool {
         self.create_playlist
             || self.write_membership

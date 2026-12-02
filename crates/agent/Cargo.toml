@@ -30,6 +30,9 @@ uuid.workspace = true
 clap.workspace = true
 notify = "8.2.0"
 
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.7.2"
+
 [dev-dependencies]
 tempfile.workspace = true
 djaysync-djay-adapter = { workspace = true, features = ["synthetic"] }

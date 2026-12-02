@@ -31,6 +31,15 @@ struct MenuBarPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             tabStrip
+            if let n = model.status.notice {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(n).font(.callout)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
             if let b = model.banner {
                 Banner(text: b, dismiss: { model.banner = nil })
             }
@@ -80,6 +89,7 @@ struct MenuBarPanel: View {
     }
 
     private var syncLine: String {
+        if model.status.writing == true { return "Updating djay's library…" }
         if model.status.syncing { return "Syncing…" }
         if model.status.pendingOps > 0 { return "\(model.status.pendingOps) change\(model.status.pendingOps == 1 ? "" : "s") waiting to send" }
         return "Last sync \(Format.relative(model.status.lastSync))"
@@ -264,7 +274,8 @@ struct MenuBarPanel: View {
                 Row {
                     Label("Writing into djay", systemImage: "square.and.pencil")
                 } trailing: {
-                    Text(model.status.writesEnabled ? "On" : "Off").foregroundStyle(.secondary)
+                    Text(model.status.writesEnabled ? (model.status.writeMode == "experimental" ? "On (experimental)" : "On") : "Off")
+                        .foregroundStyle(.secondary)
                 }
                 if let r = model.status.writeBlockReason ?? model.status.libraryError {
                     Text(r).font(.caption).foregroundStyle(.secondary)
@@ -282,7 +293,7 @@ struct MenuBarPanel: View {
                 .disabled(model.relaunchProgress != nil || !model.status.djayRunning)
                 .help("Asks djay to quit normally, applies waiting changes, then reopens djay.")
             } else {
-                Text("Shared playlists stay in sync on the server. Changes from friends are applied to djay only once this djay version has been validated.")
+                Text("Shared playlists stay in sync on the server. Changes are applied to djay when writing is on (Settings › djay Library) and djay is closed.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
         }

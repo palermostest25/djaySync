@@ -2,12 +2,15 @@
 //! Detection failures are reported as errors and callers must treat them as
 //! "possibly running" (fail closed).
 
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessInfo {
     pub pid: u32,
     pub name: String,
+    /// Executable path when known (used to reopen djay after a sync).
+    pub exe: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -37,45 +40,106 @@ pub fn is_djay_process(comm: &str) -> bool {
         || lower == "djay"
 }
 
-/// Uses the platform process list.
+/// Uses the platform process list (sysinfo: macOS, Windows, Linux).
 pub struct SystemProbe;
 
 impl DjayProbe for SystemProbe {
-    #[cfg(unix)]
     fn running(&self) -> Result<Vec<ProcessInfo>, ProbeError> {
-        let out = Command::new("/bin/ps")
-            .args(["-axo", "pid=,comm="])
-            .output()
-            .map_err(|e| ProbeError(e.to_string()))?;
-        if !out.status.success() {
-            return Err(ProbeError(format!("ps exited with {}", out.status)));
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+        );
+        if sys.processes().is_empty() {
+            return Err(ProbeError("the process list is empty".into()));
         }
-        let text = String::from_utf8_lossy(&out.stdout);
-        Ok(parse_ps(&text))
-    }
-
-    #[cfg(windows)]
-    fn running(&self) -> Result<Vec<ProcessInfo>, ProbeError> {
-        let out = Command::new("tasklist")
-            .args(["/fo", "csv", "/nh"])
-            .output()
-            .map_err(|e| ProbeError(e.to_string()))?;
-        if !out.status.success() {
-            return Err(ProbeError(format!("tasklist exited with {}", out.status)));
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        Ok(text
-            .lines()
-            .filter_map(|l| {
-                let cols: Vec<&str> = l.split("\",\"").map(|c| c.trim_matches('"')).collect();
-                let name = cols.first()?.to_string();
-                let pid = cols.get(1)?.parse().ok()?;
-                is_djay_process(&name).then_some(ProcessInfo { pid, name })
+        Ok(sys
+            .processes()
+            .iter()
+            .filter_map(|(pid, p)| {
+                let name = p.name().to_string_lossy().to_string();
+                let exe = p.exe().map(Path::to_path_buf);
+                let matches = is_djay_process(&name)
+                    || exe
+                        .as_ref()
+                        .map(|e| is_djay_process(&e.to_string_lossy()))
+                        .unwrap_or(false);
+                matches.then(|| ProcessInfo {
+                    pid: pid.as_u32(),
+                    name,
+                    exe,
+                })
             })
             .collect())
     }
 }
 
+/// Ask a process to quit the way the OS's "Quit" does (SIGTERM on macOS,
+/// WM_CLOSE via `taskkill` on Windows). Used only for a djay instance that
+/// was launched while djaySync was writing to the library.
+pub fn request_quit(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        Command::new("/bin/kill")
+            .args(["-TERM", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        Command::new("taskkill")
+            .args(["/PID", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+}
+
+/// Force-stop a process (Windows fallback when the window ignores WM_CLOSE).
+pub fn force_quit(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        Command::new("/bin/kill")
+            .args(["-KILL", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+}
+
+/// Reopen djay from the executable path recorded when it was running.
+pub fn relaunch(exe: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        // Launch the bundle through LaunchServices rather than the raw binary.
+        let bundle = exe
+            .ancestors()
+            .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
+            .unwrap_or(exe);
+        Command::new("/usr/bin/open")
+            .arg(bundle)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Command::new(exe).spawn().is_ok()
+    }
+}
+
+/// Parse `ps -axo pid=,comm=` output (kept for diagnostics and tests).
 pub fn parse_ps(text: &str) -> Vec<ProcessInfo> {
     text.lines()
         .filter_map(|l| {
@@ -88,6 +152,7 @@ pub fn parse_ps(text: &str) -> Vec<ProcessInfo> {
             Some(ProcessInfo {
                 pid: pid.parse().ok()?,
                 name: comm.to_string(),
+                exe: Some(PathBuf::from(comm)),
             })
         })
         .collect()
@@ -131,6 +196,7 @@ impl DjayProbe for FakeProbe {
                 return Ok(vec![ProcessInfo {
                     pid: 1,
                     name: "djay Pro".into(),
+                    exe: None,
                 }]);
             }
         }
@@ -138,6 +204,7 @@ impl DjayProbe for FakeProbe {
             Ok(true) => Ok(vec![ProcessInfo {
                 pid: 1,
                 name: "djay Pro".into(),
+                exe: None,
             }]),
             Ok(false) => Ok(vec![]),
             Err(e) => Err(ProbeError(e.clone())),
@@ -148,6 +215,10 @@ impl DjayProbe for FakeProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn system_probe_reads_process_list() {
+        assert!(SystemProbe.running().is_ok());
+    }
     #[test]
     fn matches_djay_not_djaysync() {
         let ps = "  1 /sbin/launchd\n 501 /Applications/djay Pro.app/Contents/MacOS/djay Pro\n 77 /Applications/djaySync.app/Contents/MacOS/djaySync\n 78 /Applications/djaySync.app/Contents/Resources/djaysync-agent\n";

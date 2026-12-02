@@ -3,6 +3,7 @@
 //! Unix socket restricted to the current user.
 
 mod agent;
+mod desktop_notify;
 mod native;
 mod settings;
 
@@ -22,6 +23,12 @@ struct Cli {
     #[arg(long)]
     once: bool,
 }
+
+/// Build version (release builds set DJAYSYNC_VERSION from the git tag).
+pub const VERSION: &str = match option_env!("DJAYSYNC_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 const MAX_REQUEST: usize = 256 * 1024;
 
@@ -58,6 +65,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(serve_ipc(agent.clone(), paths.socket()));
     tokio::spawn(watch_library(agent.clone()));
     tokio::spawn(notifications(agent.clone()));
+    tokio::spawn(watch_djay(agent.clone()));
 
     // Main loop: periodic cycles plus triggers (IPC, file events, WSS), debounced.
     agent.run_cycle().await;
@@ -237,5 +245,34 @@ async fn notifications(agent: Arc<Agent>) {
         );
         attempt = attempt.saturating_add(1);
         tokio::time::sleep(wait.max(Duration::from_secs(1))).await;
+    }
+}
+
+/// When djay quits and changes are waiting for it, apply them promptly
+/// instead of waiting for the next periodic cycle.
+async fn watch_djay(agent: Arc<Agent>) {
+    let mut was_running = false;
+    loop {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let running = tokio::task::spawn_blocking(native::djay_running)
+            .await
+            .unwrap_or(true);
+        if was_running && !running {
+            let waiting = {
+                let st = agent.status.read().unwrap();
+                st.report.playlists.iter().any(|p| {
+                    matches!(
+                        p.status,
+                        djaysync_sync_engine::PlaylistStatus::WaitingForDjay
+                    ) || p.native_uuid.is_none()
+                })
+            };
+            if waiting {
+                // Let djay finish writing its own changes first.
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                agent.trigger.notify_one();
+            }
+        }
+        was_running = running;
     }
 }
