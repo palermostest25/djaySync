@@ -103,8 +103,28 @@ struct GeneralSettings: View {
                     Text("While locked, nothing is downloaded, cleaned up or written into djay.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Section("About") {
+            Section("Updates") {
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
+                if let u = model.update, u.available, let latest = u.latest {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Version \(latest) is available.").font(.headline)
+                        if let notes = u.notes, !notes.isEmpty {
+                            Text(notes).font(.caption).foregroundStyle(.secondary).lineLimit(6)
+                        }
+                        if let why = u.unsupported {
+                            Text(why).font(.caption).foregroundStyle(.orange)
+                        } else {
+                            Button("Install and Restart") { model.installUpdate() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                }
+                HStack {
+                    Button("Check for Updates") { model.checkForUpdates() }
+                    if let st = model.updateState { Text(st).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+            Section("About") {
                 Text("djaySync is an independent project. It is not affiliated with or endorsed by Algoriddim.")
                     .font(.caption).foregroundStyle(.secondary)
             }

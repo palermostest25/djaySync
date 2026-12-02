@@ -28,7 +28,7 @@ for a in $ARCHS; do
     *) echo "unknown arch $a" >&2; exit 1 ;;
   esac
   rustup target add "$t" >/dev/null
-  MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --manifest-path "$ROOT/Cargo.toml" --locked --release -p djaysync-agent --target "$t"
+  DJAYSYNC_VERSION="$VERSION" MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --manifest-path "$ROOT/Cargo.toml" --locked --release -p djaysync-agent --target "$t"
   agents+=("$ROOT/target/$t/release/djaysync-agent")
 done
 lipo -create -output "$DIST/djaysync-agent" "${agents[@]}"
@@ -82,5 +82,10 @@ if [ -n "${DEVELOPER_ID:-}" ] && [ -n "${NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$DMG"
 fi
+# Zip of the app bundle, used by the in-app updater.
+ZIP="$DIST/djaySync-$VERSION-macos-$ARCH_LABEL.zip"
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
 (cd "$DIST" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
 echo "==> $DMG"
+echo "==> $ZIP"

@@ -1,3 +1,4 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! `djaysync-agent` — per-user background agent. Started by the macOS app
 //! as a login item (SMAppService) or on demand. Serves JSON-lines IPC on a
 //! Unix socket restricted to the current user.
@@ -5,16 +6,19 @@
 mod agent;
 mod desktop_notify;
 mod native;
+mod panel;
+mod platform_ui;
 mod settings;
+#[cfg(windows)]
+mod tray;
+mod updater;
 
 use agent::Agent;
 use clap::Parser;
 use djaysync_platform::AppPaths;
 use futures::{SinkExt, StreamExt};
-use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Parser)]
 #[command(name = "djaysync-agent", version, about = "djaySync background agent")]
@@ -22,6 +26,12 @@ struct Cli {
     /// Run one sync cycle, print the status as JSON and exit.
     #[arg(long)]
     once: bool,
+    /// Set by the updater when it starts the new version.
+    #[arg(long, hide = true)]
+    after_update: bool,
+    /// Accepts a djaysync:// link (Windows URL protocol handler).
+    #[arg(hide = true)]
+    link: Option<String>,
 }
 
 /// Build version (release builds set DJAYSYNC_VERSION from the git tag).
@@ -30,30 +40,45 @@ pub const VERSION: &str = match option_env!("DJAYSYNC_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+#[cfg(unix)]
 const MAX_REQUEST: usize = 256 * 1024;
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    if cli.after_update {
+        updater::cleanup_after_update();
+    }
     let paths = AppPaths::standard().ok_or_else(|| anyhow::anyhow!("home folder unknown"))?;
     paths.ensure()?;
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("DJAYSYNC_LOG")
-                .unwrap_or_else(|_| "info".into()),
-        )
-        .with_target(false)
-        .init();
-    let store: Arc<dyn djaysync_platform::CredentialStore> =
-        Arc::from(djaysync_platform::credentials::system_store());
-    let agent = Agent::new(paths.clone(), store)?;
-    if agent.settings.read().unwrap().server_url.is_some() {
-        if let Err(e) = agent.connect_engine().await {
-            tracing::warn!(error = %e, "could not open sync engine");
-        }
+    init_logging(&paths);
+
+    // A second launch (e.g. a djaysync:// link on Windows) hands over to the
+    // running instance and exits.
+    let page = cli
+        .link
+        .as_deref()
+        .map(|l| format!("join&link={}", url_encode(l)))
+        .unwrap_or_else(|| "playlists".into());
+    if !cli.once && cfg!(windows) && panel::forward_to_running(&paths.support, &page) {
+        return Ok(());
     }
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let agent = rt.block_on(async {
+        let store: Arc<dyn djaysync_platform::CredentialStore> =
+            Arc::from(djaysync_platform::credentials::system_store());
+        let agent = Agent::new(paths.clone(), store)?;
+        if agent.settings.read().unwrap().server_url.is_some() {
+            if let Err(e) = agent.connect_engine().await {
+                tracing::warn!(error = %e, "could not open sync engine");
+            }
+        }
+        anyhow::Ok(agent)
+    })?;
     if cli.once {
-        agent.run_cycle().await;
+        rt.block_on(agent.run_cycle());
         println!(
             "{}",
             serde_json::to_string_pretty(&*agent.status.read().unwrap())?
@@ -61,13 +86,75 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    #[cfg(windows)]
+    {
+        platform_ui::register_url_scheme();
+        let panel = rt.block_on(panel::start(agent.clone()))?;
+        if cli.link.is_some() {
+            platform_ui::open_url(&panel.url(&page));
+        }
+        let bg = agent.clone();
+        let handle = rt.handle().clone();
+        std::thread::spawn(move || handle.block_on(run_loop(bg)));
+        tray::run(rt, agent, panel)
+    }
+
+    #[cfg(not(windows))]
+    {
+        if std::env::var_os("DJAYSYNC_PANEL").is_some() {
+            let panel = rt.block_on(panel::start(agent.clone()))?;
+            eprintln!("control panel: {}", panel.url("playlists"));
+        }
+        rt.block_on(run_loop(agent))
+    }
+}
+
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn init_logging(paths: &AppPaths) {
+    let filter = tracing_subscriber::EnvFilter::try_from_env("DJAYSYNC_LOG")
+        .unwrap_or_else(|_| "info".into());
+    // Windows builds have no console; log to a file there.
+    if cfg!(windows) {
+        if let Ok(f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(paths.logs.join("djaysync.log"))
+        {
+            tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_target(false)
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(f))
+                .init();
+            return;
+        }
+    }
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .init();
+}
+
+/// The agent's main loop: IPC, hints, and periodic or triggered cycles.
+async fn run_loop(agent: Arc<Agent>) -> anyhow::Result<()> {
     #[cfg(unix)]
-    tokio::spawn(serve_ipc(agent.clone(), paths.socket()));
+    tokio::spawn(serve_ipc(agent.clone(), agent.paths.socket()));
     tokio::spawn(watch_library(agent.clone()));
     tokio::spawn(notifications(agent.clone()));
     tokio::spawn(watch_djay(agent.clone()));
+    tokio::spawn(check_updates_periodically(agent.clone()));
 
-    // Main loop: periodic cycles plus triggers (IPC, file events, WSS), debounced.
+    // Periodic cycles plus triggers (IPC, file events, WSS), debounced.
     agent.run_cycle().await;
     loop {
         let interval =
@@ -83,13 +170,15 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     #[cfg(unix)]
-    let _ = std::fs::remove_file(paths.socket());
+    let _ = std::fs::remove_file(agent.paths.socket());
     Ok(())
 }
 
 #[cfg(unix)]
 async fn serve_ipc(agent: Arc<Agent>, path: std::path::PathBuf) {
+    use serde_json::{json, Value};
     use std::os::unix::fs::PermissionsExt;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let _ = std::fs::remove_file(&path);
     let listener = match tokio::net::UnixListener::bind(&path) {
         Ok(l) => l,
@@ -274,5 +363,17 @@ async fn watch_djay(agent: Arc<Agent>) {
             }
         }
         was_running = running;
+    }
+}
+
+/// Check GitHub for a newer release twice a day (never installs by itself).
+async fn check_updates_periodically(agent: Arc<Agent>) {
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    loop {
+        if let Ok(info) = updater::check(VERSION).await {
+            agent.status.write().unwrap().update_available =
+                info.available.then(|| info.latest.clone()).flatten();
+        }
+        tokio::time::sleep(Duration::from_secs(12 * 3600)).await;
     }
 }

@@ -261,45 +261,20 @@ pub fn uncertain_journals(journal_dir: &Path) -> Vec<JournalRecord> {
 
 pub struct OpLock {
     _file: std::fs::File,
-    #[cfg(not(unix))]
-    path: PathBuf,
 }
 
 impl OpLock {
+    /// Exclusive, non-blocking advisory lock (released when dropped, also
+    /// after a crash, so there are no stale lock files).
     pub fn acquire(dir: &Path) -> Result<Self, WriteError> {
         std::fs::create_dir_all(dir)?;
-        let path = dir.join("write.lock");
-        #[cfg(unix)]
-        {
-            use std::os::unix::io::AsRawFd;
-            let f = std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .write(true)
-                .open(&path)?;
-            // SAFETY: valid fd owned by `f`.
-            let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-            if rc != 0 {
-                return Err(WriteError::Locked);
-            }
-            Ok(Self { _file: f })
-        }
-        #[cfg(not(unix))]
-        {
-            let f = std::fs::OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .open(&path)
-                .map_err(|_| WriteError::Locked)?;
-            Ok(Self { _file: f, path })
-        }
-    }
-}
-
-#[cfg(not(unix))]
-impl Drop for OpLock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join("write.lock"))?;
+        f.try_lock().map_err(|_| WriteError::Locked)?;
+        Ok(Self { _file: f })
     }
 }
 

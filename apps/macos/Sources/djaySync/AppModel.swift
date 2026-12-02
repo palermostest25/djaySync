@@ -143,6 +143,37 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: updates
+
+    @Published var update: UpdateInfo?
+    @Published var updateState: String?
+
+    func checkForUpdates() {
+        updateState = "Checking…"
+        Task {
+            do {
+                update = try await agent.call("check_update", timeout: 60)
+                updateState = update?.available == true ? nil : "djaySync is up to date (version \(update?.current ?? "?"))."
+            } catch {
+                updateState = (error as? LocalizedError)?.errorDescription ?? "Couldn't check for updates."
+            }
+        }
+    }
+
+    func installUpdate() {
+        updateState = "Downloading the update…"
+        Task {
+            do {
+                try await agent.send("install_update", ["ui_pid": Int(ProcessInfo.processInfo.processIdentifier)], timeout: 900)
+                updateState = "Installing — djaySync will reopen in a moment."
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                NSApp.terminate(nil)
+            } catch {
+                updateState = (error as? LocalizedError)?.errorDescription ?? "The update failed."
+            }
+        }
+    }
+
     func stopBackgroundSyncAndQuit() {
         Task {
             try? await agent.send("shutdown", timeout: 5)

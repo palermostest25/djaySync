@@ -43,6 +43,13 @@ struct MenuBarPanel: View {
             if let b = model.banner {
                 Banner(text: b, dismiss: { model.banner = nil })
             }
+            if let v = model.status.updateAvailable {
+                Banner(text: "djaySync \(v) is available.", action: ("Update", {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openSettings()
+                    model.checkForUpdates()
+                }))
+            }
             if let p = model.relaunchProgress {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -346,6 +353,11 @@ struct MenuBarPanel: View {
             .keyboardShortcut(",")
             Menu {
                 Button("Open djaySync Window") { open("library") }
+                Button("Check for Updates…") {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openSettings()
+                    model.checkForUpdates()
+                }
                 Divider()
                 Button("Quit djaySync (keep syncing in background)") { NSApp.terminate(nil) }
                 Button("Stop Background Sync and Quit") { model.stopBackgroundSyncAndQuit() }

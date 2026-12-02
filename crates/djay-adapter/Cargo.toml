@@ -26,6 +26,9 @@ sysinfo = { version = "0.37.2", default-features = false, features = ["system"] 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.177"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59.0", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 proptest.workspace = true

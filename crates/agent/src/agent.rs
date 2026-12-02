@@ -48,6 +48,8 @@ pub struct AgentStatus {
     /// verified | experimental | read-only
     pub write_mode: String,
     pub version: String,
+    /// Newer release available on GitHub (version), if any.
+    pub update_available: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -608,9 +610,16 @@ impl Agent {
                 if info.protocol_version != PROTOCOL_VERSION {
                     return Err("This server needs a different version of djaySync.".into());
                 }
-                self.settings.write().unwrap().server_url = Some(url);
+                self.settings.write().unwrap().server_url = Some(url.clone());
                 self.save_settings()?;
                 self.connect_engine().await?;
+                {
+                    let mut st = self.status.write().unwrap();
+                    st.server_url = Some(url);
+                    st.signed_in = false;
+                    st.username = None;
+                }
+                self.trigger.notify_one();
                 Ok(serde_json::to_value(info).map_err(err)?)
             }
             "login" | "register" | "bootstrap" => {
@@ -634,6 +643,11 @@ impl Agent {
                 }
                 .map_err(err)?;
                 drop(g);
+                {
+                    let mut st = self.status.write().unwrap();
+                    st.signed_in = true;
+                    st.username = Some(s.username.clone());
+                }
                 self.trigger.notify_one();
                 Ok(json!({"username": s.username, "is_admin": s.is_admin}))
             }
@@ -642,6 +656,10 @@ impl Agent {
                 if let Some(e) = g.as_mut() {
                     let _ = e.client.logout().await;
                 }
+                drop(g);
+                let mut st = self.status.write().unwrap();
+                st.signed_in = false;
+                st.username = None;
                 Ok(Value::Null)
             }
             "shared_detail" => {
@@ -880,6 +898,31 @@ impl Agent {
                     p("on").as_bool().unwrap_or(false);
                 self.save_settings()?;
                 Ok(Value::Null)
+            }
+            "check_update" => {
+                let info = crate::updater::check(crate::VERSION).await?;
+                self.status.write().unwrap().update_available =
+                    info.available.then(|| info.latest.clone()).flatten();
+                Ok(serde_json::to_value(info).map_err(err)?)
+            }
+            "install_update" => {
+                let info = crate::updater::check(crate::VERSION).await?;
+                if !info.available {
+                    return Err("djaySync is up to date.".into());
+                }
+                let dir = self.paths.cache.join("updates");
+                let file = crate::updater::download(&info, &dir).await?;
+                let ui_pid = p("ui_pid").as_u64().map(|v| v as u32);
+                crate::updater::install(&file, ui_pid)?;
+                // Exit shortly so the new version can take over.
+                let me = self.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                    me.shutdown.notify_waiters();
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    std::process::exit(0);
+                });
+                Ok(json!({"installing": info.latest}))
             }
             "shutdown" => {
                 self.shutdown.notify_waiters();

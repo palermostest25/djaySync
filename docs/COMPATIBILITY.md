@@ -1,24 +1,21 @@
 # djay compatibility
 
-## Current status (2026-12-02)
+## Current status
 
 | Capability | Status |
 |---|---|
-| Read playlists and entries (static playlists) | **Implemented, unverified on djay 6.** Strict decoder validated byte-for-byte on djay Pro **5** records published by upstream projects; reads are allowed for any build whose records decode strictly ("read-only, not yet tested"). |
-| Create playlist in djay | Implemented behind gates, tested on **synthetic** libraries only. **Disabled for every djay build.** |
-| Write membership / order of existing tracks | Same as above. **Disabled.** |
-| Rename playlist | Same as above. **Disabled.** |
-| Register a newly downloaded local file in djay | **Not implemented** (no verified, app-supported registration path). Downloaded files are matched automatically once the user adds them to djay. |
-| Register streaming references | **Not implemented.** |
-| Cues / grids / loops / ratings | **Not implemented** and never touched. |
+| Read playlists and entries (static playlists) | Implemented. Strict decoder validated byte-for-byte on published djay Pro 5 records; djay 6 not yet confirmed. |
+| Create playlist in djay | **On (experimental)** for untested builds when every existing playlist has the shape djaySync writes (or there are none yet). |
+| Write membership / order of existing tracks | **On (experimental).** |
+| Rename playlist | **On (experimental).** |
+| Register a newly downloaded local file in djay | Not implemented. Add the downloaded file to djay once; djaySync then matches it by its fingerprint and adds it to the playlist. |
+| Streaming references, cues / grids / loops / ratings | Not implemented; never touched. |
 
-The compatibility registry (`crates/djay-adapter/compat/registry.json`) is **empty**. Writing is enabled only for an *exact* match of djay version + build + OS + schema fingerprint listed there; there are no wildcards. Unknown builds are read-only, and the app says so plainly.
+**Experimental mode** (Settings › djay Library, on by default in test builds) lets djaySync write into djay builds that aren't in the compatibility registry. Every write still requires: djay closed (probe failures count as running), a verified backup of the library, a durable journal, re-checked preconditions inside the transaction, read-back verification and an integrity check, and a digest proving nothing unrelated changed — otherwise it rolls back. If djay is opened during a write, djaySync asks it to quit (forces it after 8 s if it doesn't respond), shows *"Syncing your playlists — djay will open in a moment"*, finishes, and reopens djay. Changes waiting for djay are applied a few seconds after you quit it.
 
-Supported platforms: macOS 14+ (Apple silicon and Intel builds are produced; neither has been run against djay yet). Windows: core crates build and test on Windows in CI; there is no Windows app.
+If something looks wrong in djay: quit djay, then *Settings › Backups › Restore* the backup taken just before (one is made before every write), and send the redacted report from *Settings › Diagnostics*.
 
-## Why writes are off
-
-The format and auxiliary tables djay 6 uses for playlists have not been observed directly. The adapter's layout model comes from djay Pro 5 observations made by other projects (see [DB_ADAPTER.md](DB_ADAPTER.md)). Algoriddim does not support third-party writes to its database, and iCloud sync interaction is unknown. Fixture tests passing is explicitly **not** a reason to enable writes.
+Platforms: macOS 14+ (menu bar app) and Windows 10/11 x64 (tray app). Library locations are found automatically; choose another in Settings if you use more than one library.
 
 ## Validating a djay build (needs a Mac with djay Pro 6)
 

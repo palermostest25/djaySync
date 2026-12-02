@@ -1,9 +1,12 @@
-# Windows (not shipped)
+# Windows
 
-There is no Windows app. What exists today:
+djaySync on Windows is a single program, `djaySync.exe`, that lives in the notification area (system tray, bottom-right of the taskbar). There's no installer: unzip it anywhere you like (for example `%LOCALAPPDATA%\djaySync`) and run it.
 
-- The core crates (`djaysync-core`, `-protocol`, `-djay-adapter`, `-media`) build and their tests pass on Windows in CI.
-- `djay-adapter` knows the Windows library location (`%USERPROFILE%\Music\djay\djay Media Library\MediaLibrary.db`), detects `djay Pro.exe` via `tasklist`, and converts `file:///D:/…` URIs.
-- `djaysync-platform` has the Windows paths (`%APPDATA%`, `%LOCALAPPDATA%`).
+- **Left-click** the tray icon: opens djaySync in your browser (a private page on `127.0.0.1`, protected by a one-time key).
+- **Right-click**: status, *Open djaySync*, *Sync now*, *Join a shared playlist…*, *Pause syncing*, *Start when I sign in*, *Check for updates…*, *Quit*.
+- First run opens Settings: enter your server address, sign in (or create the first admin with the setup code from the server's log), and check the djay library path (`%USERPROFILE%\Music\djay\djay Media Library\MediaLibrary.db` is found automatically).
+- `djaysync://` invitation links open djaySync's Join page.
+- Sign-in tokens are stored in Windows Credential Manager. Logs: `%LOCALAPPDATA%\djaySync\Logs\djaysync.log`.
+- Updates: tray → *Check for updates…* → *Install and restart*. The new `djaySync.exe` replaces the old one in place.
 
-Missing before Windows can be offered: a credential store backed by Windows Credential Manager (`CredentialStore` trait), a named-pipe or AF_UNIX IPC transport restricted to the user, a tray UI and per-user startup registration, an installer, and real djay for Windows validation (see docs/COMPATIBILITY.md). Windows must not be advertised until those are done and tested.
+The build isn't code-signed yet, so Windows SmartScreen may warn the first time ("More info → Run anyway").

@@ -20,3 +20,9 @@
 18. **Admin UI uses bearer tokens in sessionStorage, no cookies**: no CSRF surface; XSS mitigated by CSP and `textContent`-only rendering.
 19. **Rust toolchain pinned in the Dockerfile** (`rust:1.99.1-bookworm`), runtime and cloudflared pinned by digest.
 20. **MIT license** for this project; third-party code is not vendored (fixtures only, attributed).
+21. **Writing into djay is on for test builds** (owner's decision): untested djay builds get experimental create/membership/rename capabilities. The full safety pipeline is unchanged; the registry still marks builds as tested.
+22. **Hold djay during a write**: a djay launched mid-write is asked to quit (forced after 8 s), the user is told it will reopen, the write is retried, and djay is reopened from its recorded path. Process detection uses `sysinfo` on every platform.
+23. **Self-update from GitHub Releases**: checksum-verified (`SHA256SUMS`) downloads over HTTPS; macOS replaces the `.app` after it quits, Windows renames the running `.exe` aside. Releases are created automatically when `Cargo.toml`'s version changes on the default branch. Builds aren't code-signed yet, so integrity rests on GitHub + checksum.
+24. **Windows app = tray icon + local web panel** (`tray-icon`/`tao`, panel on `127.0.0.1` with a per-run token and Host/Origin checks), not a WebView or Electron. Credentials in Windows Credential Manager, start-at-login via the per-user `Run` key.
+25. **One-file NAS deployment**: `deploy/compose.yaml` with one storage folder, no `.env`, no healthchecks (owner's request); the server prints a first-run setup code to its log; plain HTTP allowed only for local-network addresses.
+26. **reqwest trusts the OS certificate store** as well as webpki roots, so TLS-inspecting networks and private CAs work.

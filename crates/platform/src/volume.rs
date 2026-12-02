@@ -77,7 +77,27 @@ pub fn free_space(p: &Path) -> Option<u64> {
     }
     Some((s.f_bavail as u64).saturating_mul(s.f_frsize as u64))
 }
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn free_space(p: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = p
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut avail: u64 = 0;
+    // SAFETY: NUL-terminated UTF-16 path; out-pointer to a u64; others null.
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut avail,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(avail)
+}
+#[cfg(not(any(unix, windows)))]
 pub fn free_space(_p: &Path) -> Option<u64> {
     None
 }

@@ -68,13 +68,47 @@ impl CredentialStore for KeychainStore {
     }
 }
 
+/// Windows Credential Manager (generic credentials, target `djaySync:<account>`).
+#[cfg(windows)]
+pub struct WindowsStore;
+
+#[cfg(windows)]
+impl CredentialStore for WindowsStore {
+    fn get(&self, account: &str) -> Result<String, CredentialError> {
+        let e = keyring::Entry::new(SERVICE, account)
+            .map_err(|e| CredentialError::Unavailable(e.to_string()))?;
+        match e.get_password() {
+            Ok(s) => Ok(s),
+            Err(keyring::Error::NoEntry) => Err(CredentialError::NotFound),
+            Err(e) => Err(CredentialError::Unavailable(e.to_string())),
+        }
+    }
+    fn set(&self, account: &str, secret: &str) -> Result<(), CredentialError> {
+        keyring::Entry::new(SERVICE, account)
+            .and_then(|e| e.set_password(secret))
+            .map_err(|e| CredentialError::Unavailable(e.to_string()))
+    }
+    fn delete(&self, account: &str) -> Result<(), CredentialError> {
+        let e = keyring::Entry::new(SERVICE, account)
+            .map_err(|e| CredentialError::Unavailable(e.to_string()))?;
+        match e.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(CredentialError::Unavailable(e.to_string())),
+        }
+    }
+}
+
 /// The platform's secure store.
 pub fn system_store() -> Box<dyn CredentialStore> {
     #[cfg(target_os = "macos")]
     {
         Box::new(KeychainStore)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        Box::new(WindowsStore)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         Box::new(MemoryStore::default())
     }

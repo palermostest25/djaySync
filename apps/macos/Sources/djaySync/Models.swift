@@ -27,6 +27,7 @@ struct AgentStatus: Decodable, Equatable {
     var writing: Bool? = nil
     var writeMode: String? = nil
     var version: String? = nil
+    var updateAvailable: String? = nil
 
     static let empty = AgentStatus(
         serverUrl: nil, signedIn: false, username: nil, online: false, lastSyncUnix: nil, syncing: false,
@@ -137,6 +138,16 @@ struct SharePreview: Decodable {
     var tracks: [Track]
     var sharedFields: [String]
     var neverShared: [String]
+}
+
+struct UpdateInfo: Decodable {
+    var current: String
+    var latest: String?
+    var available: Bool
+    var notes: String?
+    var assetName: String?
+    var size: UInt64?
+    var unsupported: String?
 }
 
 struct PlaylistSummary: Decodable {

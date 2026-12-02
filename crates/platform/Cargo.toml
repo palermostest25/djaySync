@@ -13,6 +13,10 @@ serde.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.177"
 
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+windows-sys = { version = "0.59.0", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.5.1"
 

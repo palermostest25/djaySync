@@ -147,11 +147,10 @@ pub fn evaluate(registry: &Registry, env: &DetectedEnv) -> CompatVerdict {
         (None, true) => {
             match (&env.app_version, &env.app_build) {
                 (Some(v), Some(b)) => reasons.push(format!(
-                    "djay {v} ({b}) has not been validated with djaySync yet. Playlists can be read and shared, \
-                     but changes from collaborators cannot be written into djay."
+                    "djay {v} ({b}) hasn't been tested with djaySync yet."
                 )),
                 _ => reasons.push(
-                    "The installed djay version could not be determined, so writing into djay is disabled.".into(),
+                    "The installed djay version could not be determined; it hasn't been tested with djaySync.".into(),
                 ),
             }
             CompatVerdict {
