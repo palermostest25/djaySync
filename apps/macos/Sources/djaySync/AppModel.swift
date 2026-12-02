@@ -28,7 +28,9 @@ final class AppModel: ObservableObject {
 
     var needsOnboarding: Bool { agentReachable && status.serverUrl == nil }
 
-    init() {
+    /// `autostart: false` is for previews and tests (no agent, no polling).
+    init(autostart: Bool = true) {
+        guard autostart else { return }
         pollTask = Task { [weak self] in
             guard let self else { return }
             self.agentReachable = await AgentLauncher.ensureRunning()
