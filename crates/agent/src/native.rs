@@ -306,3 +306,37 @@ pub fn refresh(
 pub fn djay_running() -> bool {
     SystemProbe.is_running().unwrap_or(true)
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// A process named `djay` started while a write is in progress is asked
+    /// to quit and remembered for reopening; the notice is shown.
+    #[test]
+    fn holder_quits_djay_launched_during_write_and_remembers_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = dir.path().join("djay");
+        std::fs::copy("/bin/sleep", &fake).unwrap();
+        let notice = Arc::new(Mutex::new(None));
+        let holder = Holder::start(notice.clone());
+        let mut child = std::process::Command::new(&fake).arg("30").spawn().unwrap();
+        let t = Instant::now();
+        let mut exited = false;
+        while t.elapsed() < Duration::from_secs(10) {
+            if child.try_wait().unwrap().is_some() {
+                exited = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(exited, "djay launched during the write was asked to quit");
+        assert!(holder.held());
+        assert_eq!(notice.lock().unwrap().as_deref(), Some(HOLD_NOTICE));
+        let reopen = holder.stop();
+        assert_eq!(
+            reopen.as_deref().map(|p| p.file_name().unwrap().to_owned()),
+            Some("djay".into())
+        );
+    }
+}
