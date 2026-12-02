@@ -1,0 +1,9 @@
+target
+.git
+apps
+docs
+dist
+fixtures
+**/*.sqlite3
+**/*.db
+.env

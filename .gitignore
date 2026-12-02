@@ -11,3 +11,4 @@
 .env
 *.tunnel-token
 secrets/
+tunnel-token.txt

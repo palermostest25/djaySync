@@ -1,0 +1,57 @@
+# djaySync server on a NAS (TrueNAS SCALE custom app or any Docker host).
+# Copy .env.example to .env next to this file, fill it in, then:
+#   docker compose up -d
+#   docker exec djaysync djaysync-server admin bootstrap-token
+# and open http://<nas-ip>:8080 to finish setup in the web UI.
+
+name: djaysync
+
+services:
+  server:
+    image: ${DJAYSYNC_IMAGE:-ghcr.io/palermostest25/djaysync-server}:${DJAYSYNC_VERSION:-latest}
+    container_name: djaysync
+    restart: unless-stopped
+    user: "${PUID:-65532}:${PGID:-65532}"
+    environment:
+      DJAYSYNC_PUBLIC_URL: ${DJAYSYNC_PUBLIC_URL:?set the public HTTPS URL, e.g. https://djaysync.example.com}
+      DJAYSYNC_REGISTRATION: ${DJAYSYNC_REGISTRATION:-invite-only}
+      DJAYSYNC_MEDIA_MODE: ${DJAYSYNC_MEDIA_MODE:-disabled}
+      DJAYSYNC_ADMIN_UI: ${DJAYSYNC_ADMIN_UI:-lan-only}
+      DJAYSYNC_TRUST_CF_CONNECTING_IP: "true"
+      DJAYSYNC_LOG_LEVEL: ${DJAYSYNC_LOG_LEVEL:-info}
+    volumes:
+      - ${DB_DIR:?set the database folder}:/data/db
+      - ${MEDIA_DIR:?set the shared audio folder}:/data/media
+      - ${TRANSIT_DIR:?set the upload staging folder}:/data/transit
+      - ${BACKUP_DIR:?set the backup folder}:/data/backups
+    # Web UI and API on the local network only (plain HTTP; never forward this
+    # port on your router). Remote access goes through the Cloudflare Tunnel.
+    ports:
+      - "${DJAYSYNC_LAN_BIND:-0.0.0.0}:${DJAYSYNC_LAN_PORT:-8080}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [djaysync]
+
+  # Optional bundled connector. Start with:  docker compose --profile tunnel up -d
+  # Skip it if you already run cloudflared; point that tunnel at http://<nas-ip>:8080.
+  cloudflared:
+    profiles: [tunnel]
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6}
+    container_name: djaysync-tunnel
+    restart: unless-stopped
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel_token]
+    secrets: [tunnel_token]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: [server]
+    networks: [djaysync]
+
+networks:
+  djaysync: {}
+
+secrets:
+  tunnel_token:
+    file: ${TUNNEL_TOKEN_FILE:-./tunnel-token.txt}
