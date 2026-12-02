@@ -345,3 +345,51 @@ fn op_json_is_stable() {
     let back: OpKind = serde_json::from_str(&j).unwrap();
     assert_eq!(back, op);
 }
+
+#[test]
+fn head_move_survives_concurrent_removal_of_its_anchor() {
+    let actor = AccountId::new();
+    let mut st = PlaylistState::new(PlaylistId::new(), "x");
+    for i in 1..=3 {
+        st.apply(
+            &OpKind::EntryAdd {
+                entry_id: eid(i),
+                track: track(i as u32),
+                position: Position::END,
+            },
+            actor,
+            i as u64,
+        )
+        .unwrap();
+    }
+    // Bob removes the first entry; Alice (concurrently) moved entry 3 before it.
+    st.apply(&OpKind::EntryRemove { entry_id: eid(1) }, actor, 4)
+        .unwrap();
+    st.apply(
+        &OpKind::EntryMove {
+            entry_id: eid(3),
+            position: Position::before(eid(1)),
+        },
+        actor,
+        5,
+    )
+    .unwrap();
+    assert_eq!(st.entry_ids(), vec![eid(3), eid(2)]);
+    // An add whose predecessor vanished falls back to its successor anchor.
+    st.apply(&OpKind::EntryRemove { entry_id: eid(3) }, actor, 6)
+        .unwrap();
+    st.apply(
+        &OpKind::EntryAdd {
+            entry_id: eid(9),
+            track: track(9),
+            position: Position {
+                after: Some(eid(3)),
+                before: Some(eid(2)),
+            },
+        },
+        actor,
+        7,
+    )
+    .unwrap();
+    assert_eq!(st.entry_ids(), vec![eid(9), eid(2)]);
+}

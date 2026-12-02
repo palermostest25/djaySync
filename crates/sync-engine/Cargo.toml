@@ -1,6 +1,29 @@
 [package]
 name = "djaysync-sync-engine"
+description = "Local journal, reconciliation with native djay state, server client and transfers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+djaysync-core.workspace = true
+djaysync-protocol.workspace = true
+djaysync-djay-adapter.workspace = true
+djaysync-media.workspace = true
+djaysync-platform.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+futures.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

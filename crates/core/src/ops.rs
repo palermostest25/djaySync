@@ -9,7 +9,8 @@
 //! Conflict semantics (documented in docs/PROTOCOL.md, tested exhaustively):
 //! * Concurrent adds always both survive. An add is positioned after its
 //!   `after` anchor if that entry is live, else before its `before` anchor if
-//!   live, else appended at the end. Two adds with the same anchor end up in
+//!   live, else at the start when it had no predecessor (head intent), else
+//!   appended at the end. Two adds with the same anchor end up in
 //!   *reverse server order* directly after the anchor (the later-sequenced add
 //!   is closest to the anchor). This is deterministic and needs no clocks.
 //! * Remove wins over a concurrent or later-sequenced move of the same entry.
@@ -428,13 +429,18 @@ fn place_ops(
         if !is_new && keep(e) {
             continue;
         }
+        // Predecessor is the primary anchor (always already in place); the
+        // successor is a fallback if a collaborator removed the predecessor.
         let position = if i == 0 {
             match sim.iter().find(|x| *x != e) {
                 Some(first) => Position::before(*first),
                 None => Position::END,
             }
         } else {
-            Position::after(target[i - 1])
+            Position {
+                after: Some(target[i - 1]),
+                before: target.get(i + 1).copied(),
+            }
         };
         let op = if is_new {
             let track = new_tracks.get(e).ok_or_else(|| {
@@ -504,6 +510,11 @@ pub fn resolve_position(
         if let Some(i) = list.clone().position(|x| x == b) {
             return i;
         }
+    }
+    // Both anchors gone: "no predecessor" means the item was meant to be
+    // first; otherwise keep it, deterministically, at the end.
+    if pos.after.is_none() && pos.before.is_some() {
+        return 0;
     }
     list.count()
 }

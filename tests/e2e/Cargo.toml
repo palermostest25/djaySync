@@ -1,0 +1,26 @@
+[package]
+name = "djaysync-e2e"
+description = "Multi-device end-to-end tests (real server, synthetic djay libraries)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+djaysync-core.workspace = true
+djaysync-protocol.workspace = true
+djaysync-sync-engine.workspace = true
+djaysync-platform.workspace = true
+djaysync-djay-adapter = { workspace = true, features = ["synthetic"] }
+djaysync-server = { path = "../../crates/server" }
+tokio.workspace = true
+tempfile.workspace = true
+rusqlite.workspace = true
+axum.workspace = true
+sha2.workspace = true
+hex.workspace = true
+uuid.workspace = true
+serde.workspace = true
+serde_json.workspace = true
